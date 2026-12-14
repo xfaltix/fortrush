@@ -560,7 +560,7 @@ export class BuildSystem {
   // compute placement for a given type from player state (Fortnite-style, forgiving):
   // - pieces go into the tile in front of you at your feet level, no need to look up
   // - while standing on a ramp that rises the way you face, the next ramp/floor continues it one level higher
-  // - an occupied target is skipped and the next tile ahead is used (spam-building a ramp just works)
+  // - never more than one tile ahead of the tile you stand on
   // - looking clearly up (> ~25°) raises the piece one level, looking down at your feet places floors / ramps below
   placement(type, pos, yaw, pitch) {
     const r = Math.round(((yaw % (Math.PI * 2)) + Math.PI * 2) / (Math.PI / 2)) % 4; // 0 = facing -z, 1 = -x, 2 = +z, 3 = +x
@@ -598,12 +598,9 @@ export class BuildSystem {
     const local = r === 0 ? pos.z - cz * T : r === 2 ? (cz + 1) * T - pos.z : r === 1 ? pos.x - cx * T : (cx + 1) * T - pos.x; // distance to the front edge of your tile
     let k = local < 2.6 ? 1 : 0;
     if (type === 'cone') k = local < 1.2 ? 1 : 0;
-    for (let tries = 0; tries < 3; tries++) {
-      const c = cand(k + tries);
-      if (!this.has(BuildSystem.key(c.type, c.ix, c.iy, c.iz, c.dir))) return c;
-      // ramps continue upward when the next tile ahead is free
-    }
-    return cand(k);
+    const first = cand(k);
+    if (k === 0 && this.has(BuildSystem.key(first.type, first.ix, first.iy, first.iz, first.dir))) return cand(1);
+    return first;
   }
 
   showGhost(type, plc, valid) {

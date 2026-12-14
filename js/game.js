@@ -147,7 +147,7 @@ export class Match {
     this.bots = [];
     for (let i = 0; i < nBots; i++) {
       const e = new Ent('b' + i, names[i % names.length] + (i >= names.length ? i : ''), Math.floor(r() * SKINS.length), { bot: true });
-      e.ai = { jumpAt: 4 + r() * (this.busDur * 0.8), land: null, goal: null, target: null, think: 0, strafe: r() < 0.5 ? 1 : -1, strafeT: 0, stuck: 0, skill: 0.25 + r() * 0.55, buildCd: 0, lastHurt: -99, mag: 0, reload: 0, fireCd: 0, mats: 150, lastPos: new THREE.Vector3(), pickT: 0 };
+      e.ai = { jumpAt: 4 + r() * (this.busDur * 0.8), land: null, goal: null, target: null, think: 0, strafe: r() < 0.5 ? 1 : -1, strafeT: 0, stuck: 0, skill: 0.15 + r() * 0.5, react: 0, seen: null, buildCd: 0, lastHurt: -99, mag: 0, reload: 0, fireCd: 0, mats: 150, lastPos: new THREE.Vector3(), pickT: 0 };
       // landing spot: random POI weighted or random spot
       const poi = this.world.pois[Math.floor(r() * this.world.pois.length)];
       const ang = r() * Math.PI * 2, d = r() * poi.r;
@@ -601,7 +601,7 @@ export class Match {
       }
       let dmg = perPellet;
       if (W.pellets) dmg *= h.t < 8 ? 1 : Math.max(0.25, 1 - (h.t - 8) / 30);
-      if (!isLocal && shooter.isBot) dmg *= 0.55;
+      if (!isLocal && shooter.isBot) dmg *= 0.45;
       if (h.kind === 'ent') {
         const a = agg.get(h.ent) || { dmg: 0, head: false, p: end };
         a.dmg += h.head ? dmg * W.head : dmg; a.head = a.head || h.head; a.p = end;
@@ -641,7 +641,7 @@ export class Match {
       const hs = glide ? 15 : 18 + e.dive * 14;
       e.vel.x = lerp(e.vel.x, wx * hs, 1 - Math.exp(-3 * dt));
       e.vel.z = lerp(e.vel.z, wz * hs, 1 - Math.exp(-3 * dt));
-      const vy = glide ? -7 : -(26 + e.dive * 22);
+      const vy = glide ? -5 : -(15 + e.dive * 14);
       e.vel.y = lerp(e.vel.y, vy, 1 - Math.exp(-4 * dt));
       e.pos.addScaledVector(e.vel, dt);
       const g = W.groundAt(e.pos.x, e.pos.z, e.pos.y + 2, 2);
@@ -1208,6 +1208,8 @@ export class Match {
         ai.target = ai.los || ai.target === best ? best : null;
         if (!ai.los && Math.random() < 0.5) ai.target = null;
       } else ai.target = null;
+      if (ai.target !== ai.seen) { ai.seen = ai.target; ai.react = mt + 0.6 + (1 - ai.skill) * 0.7; }
+      else if (ai.target && !ai.los) ai.react = Math.max(ai.react, mt + 0.4);
       // goals
       if (!ai.goal || Math.hypot(ai.goal.x - b.pos.x, ai.goal.z - b.pos.z) < 3) ai.goal = this.botGoal(b);
       if (st.shown && this.storm.outsideNext(b.pos.x, b.pos.z, 10) && (st.status === 'shrink' || st.timeLeft < 45)) {
@@ -1264,15 +1266,15 @@ export class Match {
       const aligned = Math.abs(angDiff(b.yaw, want)) < 0.15;
       if (b.weapon.type === 'pickaxe') {
         if (d < 2.5 && ai.fireCd <= 0) { ai.fireCd = 0.7; this.dealDamage(T, 20 * 0.6, b, 'pickaxe', false); b.avatar.swing = 1; }
-      } else if (aligned && ai.los && ai.fireCd <= 0 && ai.reload <= 0) {
-        ai.fireCd = 1 / W.rof * (1.2 + (1 - ai.skill) * 1.5);
+      } else if (aligned && ai.los && mt >= ai.react && ai.fireCd <= 0 && ai.reload <= 0) {
+        ai.fireCd = 1 / W.rof * (1.5 + (1 - ai.skill) * 1.7);
         if (!W.auto) ai.fireCd += 0.15;
         ai.mag--;
         if (ai.mag <= 0) { ai.reload = W.reload[b.weapon.rarity]; ai.mag = W.mag; }
         const o = new THREE.Vector3(b.pos.x, b.pos.y + 1.55, b.pos.z);
-        const tgt = new THREE.Vector3(T.pos.x, T.pos.y + (Math.random() < 0.15 * ai.skill ? 1.72 : 1.1), T.pos.z);
+        const tgt = new THREE.Vector3(T.pos.x, T.pos.y + (Math.random() < 0.05 * ai.skill ? 1.72 : 1.1), T.pos.z);
         const dir = tgt.sub(o).normalize();
-        const err = (0.02 + (1 - ai.skill) * 0.07) * (1 + d / 60) * (T.speed > 3 ? 1.4 : 1);
+        const err = (0.045 + (1 - ai.skill) * 0.085) * (1 + d / 60) * (T.speed > 3 ? 1.4 : 1);
         dir.x += (Math.random() - 0.5) * err * 2; dir.y += (Math.random() - 0.5) * err * 2; dir.z += (Math.random() - 0.5) * err * 2;
         dir.normalize();
         o.addScaledVector(dir, 0.6);

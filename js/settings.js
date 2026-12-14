@@ -34,6 +34,13 @@ export const DEFAULTS = {
   damageNumbers: true,
   crosshair: 'white',
   cameraShake: true,
+  healthUi: 'v1',
+  hudScale: 100,
+  minimapSize: 212,
+  minimapZoom: 'normal',
+  showCompass: true,
+  showSquad: true,
+  showStats: true,
   // audio
   master: 0.5,
   music: 0.5,

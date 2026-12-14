@@ -30,6 +30,13 @@ const TABS = [
     { h: 'Building' },
     { k: 'editOnRelease', label: 'Confirm Edit on Release', type: 'bool', tip: 'Finish an edit as soon as you release the select button.' },
     { h: 'HUD' },
+    { k: 'healthUi', label: 'Health UI', type: 'sel', opts: [['v1', 'V1'], ['v2', 'V2']], tip: 'V1: centered bars. V2: slanted bars in the bottom left corner.' },
+    { k: 'hudScale', label: 'HUD Scale', type: 'range', min: 80, max: 130, step: 5, fmt: (v) => v + '%' },
+    { k: 'minimapSize', label: 'Minimap Size', type: 'range', min: 160, max: 280, step: 4, fmt: (v) => v + 'px' },
+    { k: 'minimapZoom', label: 'Minimap Zoom', type: 'sel', opts: [['near', 'Near'], ['normal', 'Normal'], ['far', 'Far']] },
+    { k: 'showCompass', label: 'Show Compass', type: 'bool' },
+    { k: 'showSquad', label: 'Show Name Plate', type: 'bool' },
+    { k: 'showStats', label: 'Show Match Stats', type: 'bool' },
     { k: 'damageNumbers', label: 'Show Damage Numbers', type: 'bool' },
     { k: 'crosshair', label: 'Reticle Color', type: 'sel', opts: Object.keys(CROSSHAIR_COLORS).map((c) => [c, c[0].toUpperCase() + c.slice(1)]) },
   ] },
@@ -40,7 +47,7 @@ const TABS = [
   ] },
   { id: 'controls', name: 'Keyboard Controls', rows: [{ h: 'Movement' }, 'forward', 'back', 'left', 'right', 'jump', 'crouch', { h: 'Combat' }, 'fire', 'aim', 'reload', 'interact', 'pickaxe', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5', { h: 'Building' }, 'wall', 'floor', 'stair', 'cone', 'edit', { h: 'Communication' }, 'map', 'emote', { h: 'Menus' }, 'inventory'].map((r) => (typeof r === 'string' ? { key: r, label: KEY_LABELS[r], type: 'key' } : r)) },
 ];
-const GROUP_KEYS = { video: ['preset', 'renderScale', 'viewDistance', 'fov', 'shadows', 'bloom', 'colorBoost', 'showFps'], game: ['sens', 'adsSens', 'invertY', 'editOnRelease', 'damageNumbers', 'crosshair'], audio: ['master', 'music'] };
+const GROUP_KEYS = { video: ['preset', 'renderScale', 'viewDistance', 'fov', 'shadows', 'bloom', 'colorBoost', 'showFps'], game: ['sens', 'adsSens', 'invertY', 'editOnRelease', 'damageNumbers', 'crosshair', 'healthUi', 'hudScale', 'minimapSize', 'minimapZoom', 'showCompass', 'showSquad', 'showStats'], audio: ['master', 'music'] };
 
 export class SettingsUI {
   constructor(app) {

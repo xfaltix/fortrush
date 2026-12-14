@@ -43,7 +43,20 @@ export class HUD {
     $('#pm-settings', this.el).onclick = () => { $('#pause', this.el).classList.add('hidden'); app.openSettings(() => $('#pause', this.el).classList.remove('hidden')); };
     this.buildEmoteWheel();
     this.updateKeyLabels();
-    onSettings(() => this.updateKeyLabels());
+    this.applyHudSettings();
+    onSettings(() => { this.updateKeyLabels(); this.applyHudSettings(); });
+  }
+
+  applyHudSettings() {
+    const s = settings, size = s.minimapSize;
+    this.el.classList.toggle('hp-v2', s.healthUi === 'v2');
+    this.el.classList.toggle('nocompass', !s.showCompass);
+    this.el.classList.toggle('nosquad', !s.showSquad);
+    this.el.classList.toggle('nostats', !s.showStats);
+    this.el.style.setProperty('--hs', s.hudScale / 100);
+    this.el.style.setProperty('--mm', size + 'px');
+    if (this.mm.width !== size - 4) this.mm.width = this.mm.height = size - 4;
+    this.slow = 0;
   }
 
   buildEmoteWheel() {
@@ -329,7 +342,7 @@ export class HUD {
     const tgt = !l.alive && m.spectate ? m.spectate : l;
     const img = this.app.world.mapLabeled;
     const ppm = img.width / MAP_SIZE; // px per meter
-    const view = 230; // meters shown
+    const view = { near: 160, normal: 230, far: 340 }[settings.minimapZoom] || 230;
     const [u, v] = worldToUV(tgt.pos.x, tgt.pos.z);
     const sx = u * img.width - (view * ppm) / 2, sy = v * img.height - (view * ppm) / 2;
     c.fillStyle = '#2f8fd0'; c.fillRect(0, 0, S, S);
@@ -398,9 +411,9 @@ const TEMPLATE = `
 <div id="feed"></div>
 <div id="compass"><div class="tri"></div><canvas width="620" height="56"></canvas></div>
 <div id="tr">
-  <div id="fps">60 FPS</div>
-  <div id="minimap"><canvas width="220" height="220"></canvas></div>
+  <div id="minimap"><canvas width="208" height="208"></canvas></div>
   <div id="stats"><span class="st"><i id="s-storm-ic"></i><b id="s-storm">0:00</b></span><span class="st"><i>${ICON.person}</i><b id="s-alive">0</b></span><span class="st"><i>${ICON.skull}</i><b id="s-kills">0</b></span></div>
+  <div id="fps">60 FPS</div>
 </div>
 <div id="centermsg"></div>
 <div id="elim"></div>
