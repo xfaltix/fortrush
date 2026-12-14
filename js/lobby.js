@@ -9,6 +9,14 @@ import { esc } from './game.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 
+// Weihnachts-Theme: automatisch den ganzen Dezember (Monat 11), sonst Standard.
+// Zum Testen: ?xmas=1 (erzwingen) oder ?xmas=0 (ausschalten) an die URL hängen.
+const SEASON_NAME = 'SEASON 1';
+function isChristmas() {
+  try { const q = new URLSearchParams(location.search).get('xmas'); if (q === '1') return true; if (q === '0') return false; } catch (e) { /* ignore */ }
+  return new Date().getMonth() === 11;
+}
+
 export class Lobby {
   constructor(app) {
     this.app = app;
@@ -17,41 +25,44 @@ export class Lobby {
     this.code = '';
     this.queued = false;
     this.peers = new Map();
+    this.xmas = isChristmas();
     this.buildScene();
     this.buildUI();
   }
 
   buildScene() {
+    const X = this.xmas;
     const s = new THREE.Scene();
     this.scene = s;
     const c = document.createElement('canvas'); c.width = 2; c.height = 256;
     const g = c.getContext('2d');
     const gr = g.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0, '#0b1a3e'); gr.addColorStop(0.5, '#1a3a78'); gr.addColorStop(1, '#0a1530');
+    if (X) { gr.addColorStop(0, '#07142e'); gr.addColorStop(0.55, '#1c4272'); gr.addColorStop(1, '#8fb4d8'); }
+    else { gr.addColorStop(0, '#0b1a3e'); gr.addColorStop(0.5, '#1a3a78'); gr.addColorStop(1, '#0a1530'); }
     g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
     const bg = new THREE.CanvasTexture(c); bg.colorSpace = THREE.SRGBColorSpace;
     s.background = bg;
-    s.fog = new THREE.Fog(0x0e2350, 14, 40);
+    s.fog = X ? new THREE.Fog(0x7fa3cc, 16, 44) : new THREE.Fog(0x0e2350, 14, 40);
     this.cam = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 100);
     this.cam.position.set(0, 1.7, 7.8);
     this.cam.lookAt(0, 1.15, 0);
-    s.add(new THREE.HemisphereLight(0x8ab8ff, 0x101830, 1.1));
+    s.add(X ? new THREE.HemisphereLight(0xbcd8ff, 0x405070, 1.2) : new THREE.HemisphereLight(0x8ab8ff, 0x101830, 1.1));
     const key = new THREE.SpotLight(0xffffff, 60, 20, 0.45, 0.6);
     key.position.set(0, 7, 2); key.target.position.set(0, 0, 0);
     s.add(key, key.target);
-    const rim = new THREE.DirectionalLight(0x5ad0ff, 1.4); rim.position.set(-3, 3, -4); s.add(rim);
+    const rim = new THREE.DirectionalLight(X ? 0xff8a70 : 0x5ad0ff, 1.4); rim.position.set(-3, 3, -4); s.add(rim);
     // floor
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 64), new THREE.MeshLambertMaterial({ color: 0x18284e }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 64), new THREE.MeshLambertMaterial({ color: X ? 0xdce8f6 : 0x18284e }));
     floor.rotation.x = -Math.PI / 2; s.add(floor);
     // grid lines on floor
     // pedestals
     const ped = (x, z, main) => {
       const grp = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 0.22, 48), new THREE.MeshPhongMaterial({ color: 0x2a3550, shininess: 80 }));
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 0.22, 48), new THREE.MeshPhongMaterial({ color: X ? 0x5a2a30 : 0x2a3550, shininess: 80 }));
       base.position.y = 0.11; grp.add(base);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.05, 8, 64), new THREE.MeshBasicMaterial({ color: main ? 0x40e8ff : 0x5070a0 }));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.05, 8, 64), new THREE.MeshBasicMaterial({ color: X ? (main ? 0xff4a4a : 0x3fae5a) : (main ? 0x40e8ff : 0x5070a0) }));
       ring.rotation.x = Math.PI / 2; ring.position.y = 0.23; grp.add(ring);
-      const top = new THREE.Mesh(new THREE.CircleGeometry(0.95, 48), new THREE.MeshBasicMaterial({ color: main ? 0x30c8f0 : 0x1a2a48, transparent: true, opacity: main ? 0.85 : 1 }));
+      const top = new THREE.Mesh(new THREE.CircleGeometry(0.95, 48), new THREE.MeshBasicMaterial({ color: X ? (main ? 0xd83030 : 0x1c3a28) : (main ? 0x30c8f0 : 0x1a2a48), transparent: true, opacity: main ? 0.85 : 1 }));
       top.rotation.x = -Math.PI / 2; top.position.y = 0.225; grp.add(top);
       grp.position.set(x, 0, z);
       s.add(grp);
@@ -65,20 +76,76 @@ export class Lobby {
     gg.addColorStop(0, 'rgba(255,255,255,0)'); gg.addColorStop(0.6, 'rgba(255,255,255,0.6)'); gg.addColorStop(1, 'rgba(255,255,255,1)');
     gx.fillStyle = gg; gx.fillRect(0, 0, 4, 128);
     const gtex = new THREE.CanvasTexture(gc);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.25, 7, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0x9ae6ff, alphaMap: gtex, transparent: true, opacity: 0.16, fog: false, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.25, 7, 32, 1, true), new THREE.MeshBasicMaterial({ color: X ? 0xffe2b0 : 0x9ae6ff, alphaMap: gtex, transparent: true, opacity: 0.16, fog: false, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
     beam.position.y = 3.5; s.add(beam);
-    const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.0, 1.4, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0x40e0ff, alphaMap: gtex, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.0, 1.4, 32, 1, true), new THREE.MeshBasicMaterial({ color: X ? 0xff7a6a : 0x40e0ff, alphaMap: gtex, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
     glow.position.y = 0.9; glow.visible = false; s.add(glow);
-    const cyan = new THREE.PointLight(0x30d8ff, 6, 1.8, 1.5); cyan.position.set(0, 0.3, 0.4); s.add(cyan);
+    const cyan = new THREE.PointLight(X ? 0xff5a4a : 0x30d8ff, 6, 1.8, 1.5); cyan.position.set(0, 0.3, 0.4); s.add(cyan);
     this.glow = glow;
     // particles
     const pg = new THREE.BufferGeometry();
     const pts = new Float32Array(600 * 3);
     for (let i = 0; i < 600; i++) { pts[i * 3] = (Math.random() - 0.5) * 30; pts[i * 3 + 1] = Math.random() * 10; pts[i * 3 + 2] = -Math.random() * 20 + 3; }
     pg.setAttribute('position', new THREE.BufferAttribute(pts, 3));
-    this.parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0x9fd8ff, size: 0.05, transparent: true, opacity: 0.8 }));
+    this.parts = new THREE.Points(pg, X
+      ? new THREE.PointsMaterial({ color: 0xffffff, size: 0.12, transparent: true, opacity: 0.95, depthWrite: false })
+      : new THREE.PointsMaterial({ color: 0x9fd8ff, size: 0.05, transparent: true, opacity: 0.8 }));
     s.add(this.parts);
+    if (X) this.buildXmas(s);
     this.setSkin(this.profile.skin);
+  }
+
+  // Dezember-Deko: Tannenbäume mit blinkenden Lichtern, Geschenke, Schneehaufen
+  buildXmas(s) {
+    this.xmasLights = [];
+    const colors = [0xff3a3a, 0xffd23a, 0x3ad0ff, 0xff8ae0, 0x6aff6a];
+    const tree = (x, z, sc) => {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.6, 10), new THREE.MeshLambertMaterial({ color: 0x5a3a20 }));
+      trunk.position.y = 0.3; g.add(trunk);
+      const greens = [0x1f6b3a, 0x25803f, 0x2d9448];
+      for (let i = 0; i < 3; i++) {
+        const r = 1.5 - i * 0.4, h = 1.5;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 14), new THREE.MeshLambertMaterial({ color: greens[i] }));
+        cone.position.y = 1.1 + i * 0.95; g.add(cone);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.55, h * 0.42, 14), new THREE.MeshLambertMaterial({ color: 0xf2f7ff }));
+        cap.position.y = cone.position.y + h * 0.3; cap.scale.setScalar(1.02); g.add(cap);
+        for (let k = 0; k < 7; k++) {
+          const a = (k / 7) * Math.PI * 2 + i, rr = r * (0.55 + Math.random() * 0.2);
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), new THREE.MeshBasicMaterial({ color: colors[(k + i) % colors.length] }));
+          bulb.position.set(Math.cos(a) * rr, cone.position.y - h * 0.18 + Math.random() * 0.2, Math.sin(a) * rr);
+          bulb.userData.ph = Math.random() * 6; g.add(bulb); this.xmasLights.push(bulb);
+        }
+      }
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
+      star.position.y = 4.15; star.userData.star = true; g.add(star); this.xmasLights.push(star);
+      g.position.set(x, 0, z); g.scale.setScalar(sc); s.add(g);
+    };
+    tree(-7.5, -6, 1.1); tree(8, -7.5, 1.3); tree(-11, -11, 1.5); tree(3.2, -10, 1.2); tree(12, -3, 1);
+    const gift = (x, z, w, h, c, rc, ry) => {
+      const g = new THREE.Group();
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshLambertMaterial({ color: c })); b.position.y = h / 2; g.add(b);
+      const m = new THREE.MeshLambertMaterial({ color: rc });
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.02, h * 1.02, w * 0.18), m); r1.position.y = h / 2; g.add(r1);
+      const r2 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.18, h * 1.02, w * 1.02), m); r2.position.y = h / 2; g.add(r2);
+      const bow = new THREE.Mesh(new THREE.TorusKnotGeometry(w * 0.12, w * 0.04, 24, 6), m); bow.position.y = h + w * 0.1; g.add(bow);
+      g.position.set(x, 0, z); g.rotation.y = ry; s.add(g);
+    };
+    gift(-4.6, -1.0, 0.7, 0.55, 0xd83030, 0xffe066, 0.4); gift(-5.3, -0.2, 0.5, 0.4, 0x2f9a4a, 0xffffff, -0.3);
+    gift(4.4, -0.2, 0.6, 0.5, 0x3a7ae0, 0xff5a5a, 0.2); gift(5.5, -1.4, 0.8, 0.65, 0xf2f2f2, 0xd83030, -0.5);
+    const mound = (x, z, r) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xf4f8ff })); m.scale.y = 0.45; m.position.set(x, 0, z); s.add(m); };
+    mound(-3.8, -3.5, 1.1); mound(6.8, -4.2, 1.4); mound(-9, -3, 1.6); mound(0.5, -6.5, 1.3);
+  }
+
+  santaHat(av) {
+    const hat = new THREE.Group();
+    const red = new THREE.MeshLambertMaterial({ color: 0xd42a2a }), white = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.34, 14), red); cone.position.set(0, 0.17, 0); cone.rotation.x = -0.28; cone.position.z = 0.04;
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.04, 8, 20), white); brim.rotation.x = Math.PI / 2;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), white); ball.position.set(0, 0.33, 0.13);
+    hat.add(cone, brim, ball);
+    hat.position.set(0, 0.27, 0.01);
+    av.headG.add(hat);
   }
 
   setSkin(i) {
@@ -86,6 +153,7 @@ export class Lobby {
     if (this.avatar) this.scene.remove(this.avatar.root);
     this.avatar = new Avatar(i);
     this.avatar.setWeapon(null);
+    if (this.xmas) this.santaHat(this.avatar);
     this.avatar.root.position.y = 0.23;
     this.scene.add(this.avatar.root);
     this.avatar.root.rotation.y = Math.PI + 0.25;
@@ -93,6 +161,7 @@ export class Lobby {
 
   buildUI() {
     const el = this.el;
+    el.classList.toggle('xmas', !!this.xmas);
     el.innerHTML = `
       <div class="lb-top">
         <div class="logo">${GAME_NAME}</div>
@@ -101,7 +170,7 @@ export class Lobby {
       </div>
       <div class="lb-region">${GAME_NAME}<br>EU</div>
       <div class="lb-left">
-        <div class="season">SEASON 3</div>
+        <div class="season">${SEASON_NAME}${this.xmas ? ' · WINTERFEST ❄' : ''}</div>
         <div class="lvl"><div class="badge"><svg viewBox="0 0 60 70"><path d="M4 4h52v40L30 66 4 44z" fill="#cfe8ff" stroke="#fff" stroke-width="3"/><path d="M8 34c6-5 10 3 16-1s10-6 16 0 10 2 12-1v8c-4 3-8 1-12-2s-10 0-16 2-10-4-16 0z" fill="#3a8ae0"/><path d="M8 24c6-5 10 3 16-1s10-6 16 0 10 2 12-1v6c-4 3-8 1-12-2s-10 0-16 2-10-4-16 0z" fill="#3a8ae0" opacity=".7"/></svg></div>
           <div class="lvinfo"><div class="lv">LEVEL <b id="lb-level">1</b></div><div class="xp"><span id="lb-xp">0</span> / 100</div><div class="xpbar"><i id="lb-xpbar"></i></div><div class="nxt"><span>NEXT REWARD: LVL <b>5</b></span></div></div>
           <div class="stars"><span>${ICON.star}<b>2</b></span><span>${ICON.star}<b>5</b></span></div></div>
@@ -283,7 +352,10 @@ export class Lobby {
     this.avatar.update(dt, { speed: 0, phase: 'ground', pitch: 0, unarmed: true, idle: true });
     this.parts.rotation.y = t * 0.01;
     const pos = this.parts.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) { let y = pos.getY(i) + dt * 0.15; if (y > 10) y = 0; pos.setY(i, y); }
+    if (this.xmas) {
+      for (let i = 0; i < pos.count; i++) { let y = pos.getY(i) - dt * (0.6 + (i % 5) * 0.12); let x = pos.getX(i) + Math.sin(t * 0.6 + i) * dt * 0.25; if (y < 0) y = 10; pos.setY(i, y); pos.setX(i, x); }
+      for (const b of this.xmasLights) { if (b.userData.star) { b.rotation.y = t * 1.2; b.scale.setScalar(1 + Math.sin(t * 3) * 0.1); } else b.visible = Math.sin(t * 2.4 + b.userData.ph) > -0.35; }
+    } else for (let i = 0; i < pos.count; i++) { let y = pos.getY(i) + dt * 0.15; if (y > 10) y = 0; pos.setY(i, y); }
     pos.needsUpdate = true;
     $('#lb-friends', this.el).textContent = this.peers.size;
     if (!this.plusEls) this.plusEls = [...this.el.querySelectorAll('.plus-slot')];
