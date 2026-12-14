@@ -180,6 +180,7 @@ app.startMatch = (d) => {
   app.world.reset();
   app.match = new Match(app, { seed: d.seed, t0: d.t0, selfId: net.selfId, hostId: d.host, roster: d.roster, maxPlayers: MAX_PLAYERS, online });
   app.lobby.profile.matches++;
+  app.lobby.save();
   input.enabled = true;
   canvas.classList.add('ingame');
   SFX.sfxBusHorn();

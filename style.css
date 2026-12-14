@@ -127,6 +127,7 @@ svg { display: block; }
 .mbox h3 { font: 700 26px var(--bfont); margin-bottom: 10px; }
 .mbox p { font-size: 14px; line-height: 1.5; margin-bottom: 12px; opacity: .9; }
 .mbox input { width: 100%; padding: 10px; font: 600 16px var(--font); background: rgba(0,0,0,.35); color: #fff; border: 1.5px solid #6a90d0; outline: none; margin-bottom: 12px; user-select: text; }
+.mbtn + .mbtn { margin-top: 8px; }
 .mbtn { display: block; width: 100%; padding: 10px; background: var(--yellow); color: #111; font: 700 20px var(--bfont); }
 .modes { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .mode { padding: 10px; background: rgba(255,255,255,.08); border: 2px solid transparent; }

@@ -4,10 +4,15 @@ import { settings } from './settings.js';
 import { SKINS, MAX_PLAYERS, MATCHMAKING_WAIT, GAME_NAME } from './config.js';
 import { net, initNet, joinRoom, leaveRoom, send, on } from './net.js';
 import { ICON } from './icons.js';
+import * as ACC from './account.js';
 import * as SFX from './audio.js';
 import { esc } from './game.js';
 
 const $ = (s, r = document) => r.querySelector(s);
+
+const DISCOVER_TIME = 6; // s nach Lobby-Beitritt, bevor gestartet werden darf
+const JOIN_GRACE = 5;    // s nach dem zuletzt dazugekommenen Spieler
+const CUSTOM_WAIT = 60;  // s max. Wartezeit auf Freunde im Custom-Key
 
 // Weihnachts-Theme: automatisch den ganzen Dezember (Monat 11), sonst Standard.
 // Zum Testen: ?xmas=1 (erzwingen) oder ?xmas=0 (ausschalten) an die URL hängen.
@@ -26,8 +31,56 @@ export class Lobby {
     this.queued = false;
     this.peers = new Map();
     this.xmas = isChristmas();
+    this.user = null;
+    this.guest = false;
     this.buildScene();
     this.buildUI();
+    const session = ACC.resume();
+    if (session) this.useAccount(session);
+  }
+
+  save() { ACC.saveProgress(this.user, this.profile); }
+
+  useAccount({ id, data }) {
+    this.user = id;
+    Object.assign(this.profile, data);
+    $('#lb-pname', this.el).textContent = this.profile.name;
+    $('#lb-account', this.el).textContent = 'Logout';
+    this.setSkin(this.profile.skin);
+    this.refreshProfile();
+  }
+
+  loginModal() {
+    const m = this.modal(`<h3>LOGIN</h3><p>Log in to save your progress in this browser.</p><input id="lb-user" maxlength="16" placeholder="Username" autocomplete="username"><input id="lb-pass" type="password" maxlength="64" placeholder="Password" autocomplete="current-password"><p id="lb-err"></p><button class="mbtn" id="lb-login">LOGIN</button><button class="mbtn" id="lb-register">REGISTER</button><button class="mbtn" id="lb-guest">PLAY AS GUEST (no saving)</button>`);
+    m.onclick = null; // Klick daneben schließt das Login nicht
+    const user = $('#lb-user', m), pass = $('#lb-pass', m);
+    const run = async (fn) => {
+      const r = await fn(user.value, pass.value, this.profile);
+      if (r.error) { $('#lb-err', m).textContent = r.error; return; }
+      m.classList.remove('on');
+      this.useAccount(r);
+      SFX.initAudio(); SFX.sfxClick();
+    };
+    $('#lb-login', m).onclick = () => run(ACC.login);
+    $('#lb-register', m).onclick = () => run(ACC.register);
+    $('#lb-guest', m).onclick = () => { this.guest = true; m.classList.remove('on'); };
+    pass.onkeydown = (e) => { if (e.key === 'Enter') run(ACC.login); };
+    user.focus();
+  }
+
+  logout() {
+    if (this.queued) this.cancelQueue();
+    this.save();
+    ACC.logout();
+    this.user = null;
+    this.guest = false;
+    Object.assign(this.profile, { name: 'Player' + Math.floor(1000 + Math.random() * 9000), skin: 0, level: 1, xp: 0, wins: 0, matches: 0, kills: 0 });
+    $('#lb-pname', this.el).textContent = this.profile.name;
+    $('#lb-account', this.el).textContent = 'Login';
+    this.tab('LOBBY');
+    this.setSkin(0);
+    this.refreshProfile();
+    this.loginModal();
   }
 
   buildScene() {
@@ -157,6 +210,7 @@ export class Lobby {
     this.avatar.root.position.y = 0.23;
     this.scene.add(this.avatar.root);
     this.avatar.root.rotation.y = Math.PI + 0.25;
+    this.save();
   }
 
   buildUI() {
@@ -187,7 +241,7 @@ export class Lobby {
         <button class="play" id="lb-play">PLAY</button>
         <div class="mm" id="lb-mm"></div>
       </div>
-      <div class="lb-bottom"><span class="glob">Global</span><span class="un" id="lb-net">Connecting…</span><span class="sp"></span><button id="lb-emote">Emotes</button><button id="lb-settings">Settings</button><button id="lb-howto">Inspect Challenges</button><button id="lb-news">News</button><button id="lb-custom">Custom Matchmaking</button></div>
+      <div class="lb-bottom"><span class="glob">Global</span><span class="un" id="lb-net">Connecting…</span><span class="sp"></span><button id="lb-account">Login</button><button id="lb-emote">Emotes</button><button id="lb-settings">Settings</button><button id="lb-howto">Inspect Challenges</button><button id="lb-news">News</button><button id="lb-custom">Custom Matchmaking</button></div>
       <div class="panel" id="lb-panel"><div class="pin"></div></div>
       <div class="modal" id="lb-modal"></div>
     `;
@@ -195,6 +249,7 @@ export class Lobby {
     $('#lb-name', el).onclick = () => this.renameModal();
     $('#lb-play', el).onclick = () => { SFX.initAudio(); SFX.sfxClick(); this.queued ? this.cancelQueue() : this.queue(); };
     $('#lb-custom', el).onclick = () => this.customModal();
+    $('#lb-account', el).onclick = () => { SFX.sfxClick(); this.user ? this.logout() : this.loginModal(); };
     $('.burger', el).onclick = () => { SFX.sfxClick(); this.app.openSettings(); };
     $('#lb-settings', el).onclick = () => { SFX.sfxClick(); this.app.openSettings(); };
     $('#lb-emote', el).onclick = () => {
@@ -242,7 +297,7 @@ export class Lobby {
   renameModal() {
     const m = this.modal(`<h3>DISPLAY NAME</h3><input id="lb-nm" maxlength="16" value="${esc(this.profile.name)}"><button class="mbtn" id="lb-nm-ok">SAVE</button>`);
     const i = $('#lb-nm', m); i.focus(); i.select();
-    const ok = () => { const v = i.value.trim().replace(/[^\w\- .]/g, '').slice(0, 16); if (v) this.profile.name = v; $('#lb-pname', this.el).textContent = this.profile.name; m.classList.remove('on'); };
+    const ok = () => { const v = i.value.trim().replace(/[^\w\- .]/g, '').slice(0, 16); if (v) this.profile.name = v; this.save(); $('#lb-pname', this.el).textContent = this.profile.name; m.classList.remove('on'); };
     $('#lb-nm-ok', m).onclick = ok;
     i.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
   }
@@ -264,8 +319,10 @@ export class Lobby {
     this.refreshProfile();
     this.connect();
     SFX.startLobbyMusic();
+    this.save();
+    if (!this.user && !this.guest) this.loginModal();
   }
-  hide() { this.el.classList.remove('on'); SFX.stopLobbyMusic(); }
+  hide() { this.save(); this.el.classList.remove('on'); SFX.stopLobbyMusic(); }
 
   refreshProfile() {
     const p = this.profile;
@@ -298,7 +355,7 @@ export class Lobby {
       // qSince = wann DIESER Client den Peer zum ersten Mal als "in der Warteschlange" gesehen hat (lokale Uhr, unabhängig von der Uhr des anderen)
       this.peers.set(peer, { ...d, q, qSince: q ? (prev && prev.q ? prev.qSince : now) : 0, name: String(d.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+d.skin || 0) | 0)), seen: now });
     });
-    on('go', (d) => { if (!d || !Array.isArray(d.roster)) return; if (typeof d.delay === 'number') d.t0 = Date.now() + Math.max(0, Math.min(10000, d.delay)); d.roster = d.roster.filter((r) => r && typeof r.id === 'string').slice(0, 100).map((r) => ({ ...r, name: String(r.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+r.skin || 0) | 0)) })); if (!this.app.match && d.roster.some((r) => r.id === net.selfId)) this.startFrom(d); });
+    on('go', (d) => { if (!d || !Array.isArray(d.roster)) return; if (typeof d.delay === 'number') d.t0 = Date.now() + Math.max(0, Math.min(10000, d.delay)); d.roster = d.roster.filter((r) => r && typeof r.id === 'string').slice(0, 100).map((r) => ({ ...r, name: String(r.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+r.skin || 0) | 0)) })); if (!this.app.match && d.matchId !== this.lastMatchId && d.roster.some((r) => r.id === net.selfId)) this.startFrom(d); });
     net.onJoin = () => this.hello();
     net.onLeave = (p) => this.peers.delete(p);
     this.peers = new Map(this.peers);
@@ -336,18 +393,27 @@ export class Lobby {
     const list = this.queuedList();
     const now = performance.now();
     const earliest = Math.min(...list.map((p) => p.qt || now));
-    const wait = net.online && net.room ? MATCHMAKING_WAIT : 3;
-    let left = wait - (now - earliest) / 1000;
-    // Gerade erst in die Lobby gekommen: P2P-Verbindungsaufbau (Relays + WebRTC) braucht ein paar Sekunden -> nicht vorher allein starten
-    if (net.online && net.room && this.joinedAt) left = Math.max(left, 15 - (now - this.joinedAt) / 1000);
-    left = Math.max(0, left);
+    const connected = net.online && net.room;
+    let left = (connected ? MATCHMAKING_WAIT : 3) - (now - earliest) / 1000;
+    if (connected) {
+      // Kommt jemand kurz vor Schluss dazu, noch ein paar Sekunden warten, damit alle ihn sehen
+      const latest = Math.max(...list.map((p) => p.qt || now));
+      left = Math.max(left, JOIN_GRACE - (now - latest) / 1000);
+      // Gerade erst in die Lobby gekommen: erst die anderen Spieler entdecken
+      if (this.joinedAt) left = Math.max(left, DISCOVER_TIME - (now - this.joinedAt) / 1000);
+    }
+    // Custom Key: auf alle warten, die in der Lobby sind, aber noch nicht PLAY gedrückt haben
+    const idle = this.code ? [...this.peers.values()].filter((p) => !p.q && now - p.seen < 4000).length : 0;
+    if (idle) left = Math.max(left, CUSTOM_WAIT - (now - earliest) / 1000);
     const humans = Math.min(list.length, MAX_PLAYERS);
-    $('#lb-mm', this.el).innerHTML = `<b>Matchmaking…</b> Players found: <b>${humans}</b> / ${MAX_PLAYERS}<br><small>Bots fill ${MAX_PLAYERS - humans} slots in ${Math.ceil(left)}s</small>`;
+    $('#lb-mm', this.el).innerHTML = `<b>Matchmaking…</b> Players found: <b>${humans}</b> / ${MAX_PLAYERS}<br><small>${idle ? `Waiting for ${idle} friend(s) to press PLAY · ` : ''}Bots fill ${MAX_PLAYERS - humans} slots in ${Math.ceil(left)}s</small>`;
     const leader = list[0].id === net.selfId;
     if (leader && (left <= 0 || list.length >= MAX_PLAYERS)) {
       const roster = list.slice(0, MAX_PLAYERS).map(({ id, name, skin }) => ({ id, name, skin }));
       const d = { matchId: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 2 ** 31) | 0, delay: 5000, t0: Date.now() + 5000, roster, host: net.selfId, code: this.code };
+      // mehrfach senden, falls ein Paket verloren geht (delay wird jeweils angepasst)
       send('go', d);
+      for (const ms of [500, 1500]) setTimeout(() => send('go', { ...d, delay: d.delay - ms }), ms);
       this.startFrom(d);
     }
   }
@@ -355,6 +421,7 @@ export class Lobby {
   startFrom(d) {
     if (this.starting) return;
     this.starting = true;
+    this.lastMatchId = d.matchId;
     clearInterval(this.qTimer); clearInterval(this.hiTimer);
     this.queued = false;
     setTimeout(() => { this.starting = false; }, 2000);
