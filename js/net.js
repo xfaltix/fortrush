@@ -4,6 +4,11 @@ import { APP_ID } from './config.js';
 import { uid } from './util.js';
 
 let trystero = null;
+// mehrere STUN-Server: Google allein reicht bei manchen Routern/Providern nicht für den P2P-Verbindungsaufbau
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun2.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:global.stun.twilio.com:3478' },
+];
 const RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom', 'wss://relay.nostr.band', 'wss://offchain.pub'];
 export const net = {
   online: false,
@@ -19,10 +24,11 @@ export const net = {
 };
 
 export async function initNet() {
+  if (net.online) return true;
   try {
     trystero = await Promise.race([
       import('https://esm.sh/trystero@0.21.8/nostr'),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000)),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000)),
     ]);
     net.selfId = trystero.selfId;
     net.online = true;
@@ -45,7 +51,8 @@ export function joinRoom(name, password) {
   net.actions = {};
   if (!net.online) return false;
   try {
-    const cfg = { appId: APP_ID, relayUrls: RELAYS, relayRedundancy: 4 };
+    // alle Relays nutzen (nicht nur 4): fällt ein Relay aus, finden sich die Spieler trotzdem
+    const cfg = { appId: APP_ID, relayUrls: RELAYS, relayRedundancy: RELAYS.length, rtcConfig: { iceServers: ICE_SERVERS } };
     if (password) cfg.password = password;
     net.room = trystero.joinRoom(cfg, name);
     for (const a of ACTIONS) {

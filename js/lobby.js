@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Avatar, EMOTES } from './character.js';
 import { settings } from './settings.js';
 import { SKINS, MAX_PLAYERS, MATCHMAKING_WAIT, GAME_NAME } from './config.js';
-import { net, joinRoom, leaveRoom, send, on } from './net.js';
+import { net, initNet, joinRoom, leaveRoom, send, on } from './net.js';
 import { ICON } from './icons.js';
 import * as SFX from './audio.js';
 import { esc } from './game.js';
@@ -249,7 +249,7 @@ export class Lobby {
   customModal() {
     const m = this.modal(`<h3>CUSTOM MATCHMAKING</h3><p>Enter the same key as your friends to play together in a private lobby. Leave empty for public matchmaking.</p><input id="lb-key" maxlength="20" placeholder="Matchmaking key" value="${esc(this.code)}"><button class="mbtn" id="lb-key-ok">ACCEPT</button>`);
     const i = $('#lb-key', m); i.focus();
-    const ok = () => { this.code = i.value.trim().slice(0, 20); m.classList.remove('on'); this.connect(); };
+    const ok = () => { this.code = i.value.trim().replace(/\s+/g, '').toLowerCase().slice(0, 20); m.classList.remove('on'); if (this.queued) this.cancelQueue(); this.connect(); };
     $('#lb-key-ok', m).onclick = ok;
     i.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
   }
@@ -282,22 +282,41 @@ export class Lobby {
   connect() {
     const room = 'lobby-' + (this.code ? 'c-' + this.code.toLowerCase() : 'public');
     if (net.roomName !== room) this.peers = new Map();
+    if (!net.online && !this._retrying) {
+      // Verbindung beim Start fehlgeschlagen/zu langsam -> im Hintergrund erneut versuchen
+      this._retrying = true;
+      initNet().then((o) => { this._retrying = false; if (o && this.el.classList.contains('on') && !this.app.match) this.connect(); });
+    }
+    const had = net.roomName === room;
     const ok = joinRoom(room, this.code ? 'k-' + this.code : undefined);
-    $('#lb-net', this.el).textContent = !net.online ? 'Offline mode — bots only.' : ok ? (this.code ? `Custom key: ${this.code}` : 'Public matchmaking') : 'Currently unavailable.';
+    if (ok && !had) this.joinedAt = performance.now();
+    this.updateNetText(ok);
     if (!ok) return;
-    on('hi', (d, peer) => { if (!d || typeof d !== 'object') return; this.peers.set(peer, { ...d, name: String(d.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+d.skin || 0) | 0)), seen: performance.now() }); });
-    on('go', (d) => { if (!d || !Array.isArray(d.roster)) return; d.roster = d.roster.filter((r) => r && typeof r.id === 'string').slice(0, 100).map((r) => ({ ...r, name: String(r.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+r.skin || 0) | 0)) })); if (!this.app.match && d.roster.some((r) => r.id === net.selfId)) this.startFrom(d); });
+    on('hi', (d, peer) => {
+      if (!d || typeof d !== 'object') return;
+      const now = performance.now(), prev = this.peers.get(peer), q = d.q ? 1 : 0;
+      // qSince = wann DIESER Client den Peer zum ersten Mal als "in der Warteschlange" gesehen hat (lokale Uhr, unabhängig von der Uhr des anderen)
+      this.peers.set(peer, { ...d, q, qSince: q ? (prev && prev.q ? prev.qSince : now) : 0, name: String(d.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+d.skin || 0) | 0)), seen: now });
+    });
+    on('go', (d) => { if (!d || !Array.isArray(d.roster)) return; if (typeof d.delay === 'number') d.t0 = Date.now() + Math.max(0, Math.min(10000, d.delay)); d.roster = d.roster.filter((r) => r && typeof r.id === 'string').slice(0, 100).map((r) => ({ ...r, name: String(r.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+r.skin || 0) | 0)) })); if (!this.app.match && d.roster.some((r) => r.id === net.selfId)) this.startFrom(d); });
     net.onJoin = () => this.hello();
     net.onLeave = (p) => this.peers.delete(p);
     this.peers = new Map(this.peers);
     clearInterval(this.hiTimer);
     this.hiTimer = setInterval(() => this.hello(), 1000);
   }
-  hello() { send('hi', { name: this.profile.name, skin: this.profile.skin, q: this.queued ? 1 : 0, qt: this.qt || 0 }); }
+  hello() { send('hi', { name: this.profile.name, skin: this.profile.skin, q: this.queued ? 1 : 0, qt: this.qt || 0 }); this.updateNetText(); }
+  updateNetText(ok = !!net.room) {
+    const el = $('#lb-net', this.el); if (!el) return;
+    const n = this.peers ? [...this.peers.values()].filter((p) => performance.now() - p.seen < 4000).length : 0;
+    const t = !net.online ? 'Offline mode — bots only. Retrying…' : ok ? `${this.code ? `Custom key: ${this.code}` : 'Public matchmaking'} · ${n + 1} online` : 'Currently unavailable.';
+    if (el.textContent !== t) el.textContent = t;
+  }
 
   queue() {
     this.queued = true;
     this.qt = Date.now();
+    this.qStart = performance.now();
     this.hello();
     this.updatePlay();
     clearInterval(this.qTimer);
@@ -307,23 +326,27 @@ export class Lobby {
 
   queuedList() {
     const now = performance.now();
-    const list = [{ id: net.selfId, name: this.profile.name, skin: this.profile.skin, qt: this.qt }];
-    for (const [id, p] of this.peers) if (p.q && now - p.seen < 4000) list.push({ id, name: p.name, skin: p.skin, qt: p.qt });
+    const list = [{ id: net.selfId, name: this.profile.name, skin: this.profile.skin, qt: this.qStart || now }];
+    for (const [id, p] of this.peers) if (p.q && now - p.seen < 4000) list.push({ id, name: p.name, skin: p.skin, qt: p.qSince || now });
     return list.sort((a, b) => (a.id < b.id ? -1 : 1));
   }
 
   tick() {
     if (!this.queued) return;
     const list = this.queuedList();
-    const earliest = Math.min(...list.map((p) => p.qt || Date.now()));
+    const now = performance.now();
+    const earliest = Math.min(...list.map((p) => p.qt || now));
     const wait = net.online && net.room ? MATCHMAKING_WAIT : 3;
-    const left = Math.max(0, wait - (Date.now() - earliest) / 1000);
+    let left = wait - (now - earliest) / 1000;
+    // Gerade erst in die Lobby gekommen: P2P-Verbindungsaufbau (Relays + WebRTC) braucht ein paar Sekunden -> nicht vorher allein starten
+    if (net.online && net.room && this.joinedAt) left = Math.max(left, 15 - (now - this.joinedAt) / 1000);
+    left = Math.max(0, left);
     const humans = Math.min(list.length, MAX_PLAYERS);
     $('#lb-mm', this.el).innerHTML = `<b>Matchmaking…</b> Players found: <b>${humans}</b> / ${MAX_PLAYERS}<br><small>Bots fill ${MAX_PLAYERS - humans} slots in ${Math.ceil(left)}s</small>`;
     const leader = list[0].id === net.selfId;
     if (leader && (left <= 0 || list.length >= MAX_PLAYERS)) {
       const roster = list.slice(0, MAX_PLAYERS).map(({ id, name, skin }) => ({ id, name, skin }));
-      const d = { matchId: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 2 ** 31) | 0, t0: Date.now() + 5000, roster, host: net.selfId, code: this.code };
+      const d = { matchId: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 2 ** 31) | 0, delay: 5000, t0: Date.now() + 5000, roster, host: net.selfId, code: this.code };
       send('go', d);
       this.startFrom(d);
     }

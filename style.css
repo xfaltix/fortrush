@@ -154,6 +154,7 @@ svg { display: block; }
 .fi.out { opacity: 0; }
 .fi .me { color: #7aff5a; } .fi .victim { color: #ff5a4a; }
 .fi .k { color: #7aff5a; } .fi .v { color: #ff5a4a; }
+.fi .dist { margin-left: 4px; color: #ffd84a; font-weight: 700; }
 @keyframes fin { from { transform: translateX(-20px); opacity: 0; } }
 #compass { position: absolute; left: 50%; top: 0; width: 620px; height: 56px; transform: translateX(-50%); }
 #compass canvas { width: 100%; height: 100%; }
@@ -211,7 +212,8 @@ svg { display: block; }
 .matgain { display: flex; align-items: center; gap: 4px; font: 700 18px var(--font); animation: mg .9s ease-out forwards; }
 .matgain svg { width: 22px; height: 22px; }
 @keyframes mg { to { transform: translateY(-40px); opacity: 0; } }
-#ammo { position: absolute; left: calc(50% + 150px); bottom: 60px; display: none; align-items: baseline; gap: 6px; font: 700 34px var(--font); }
+/* sitzt im #vitals-Container -> immer direkt über der Health-UI (v1 und v2), skaliert mit */
+#ammo { position: relative; display: none; align-items: baseline; gap: 6px; padding-left: 24px; margin-bottom: 2px; font: 700 34px/1.1 var(--font); pointer-events: none; }
 #ammo.on { display: flex; }
 #ammo span { font-size: 20px; opacity: .8; }
 #ammo span::before { content: '| '; opacity: .6; }
@@ -505,6 +507,7 @@ p.small { font-size: 13px; opacity: .8; }
 #hud #tr, #hud #vitals, #hud #br, #hud #squad { zoom: var(--hs, 1); }
 #hud.nocompass #compass, #hud.nosquad #squad, #hud.nostats #stats { display: none; }
 #hud.hp-v2 #vitals { left: 22px; bottom: 22px; width: 400px; transform: none; }
+#hud.hp-v2 #ammo { padding-left: 26px; }
 #hud.hp-v2 .vrow { height: 18px; margin-top: 4px; }
 #hud.hp-v2 .vrow.hp { height: 26px; }
 #hud.hp-v2 .vrow > i { width: 22px; justify-content: center; filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }

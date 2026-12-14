@@ -315,7 +315,7 @@ export class Match {
       if (!e || !e.alive) return;
       if (e.isLocal || (e.isBot && this.isHost)) this.takeDamage(e, d.d, d.a, d.w, d.h);
     });
-    on('kill', (d) => this.onKill(d.v, d.k, d.w, false));
+    on('kill', (d) => this.onKill(d.v, d.k, d.w, false, d.m));
     on('build', (d, peer) => { this.world.builds.add({ ...d, world: false, owner: peer }, false); SFX.sfxBuild(d.mat, { x: (d.ix + 0.5) * TILE, y: d.iy * WALL_H + 1, z: (d.iz + 0.5) * TILE }); });
     on('edit', (d) => { const p = this.world.builds.setEdit(d.k, d.m); if (p && this.editing && this.editing.piece === p) this.endEdit(false); });
     on('bdmg', (d) => this.damagePiece(d.k, d.d, false));
@@ -378,11 +378,13 @@ export class Match {
       this.onKill(e.id, attackerId, w, true);
     }
   }
-  onKill(vid, kid, w, authoritative) {
+  onKill(vid, kid, w, authoritative, dist0 = 0) {
     const v = this.ents.get(vid);
     if (!v || !v.alive) return;
     v.alive = false; v.phase = 'dead'; v.hp = 0;
-    if (authoritative) send('kill', { v: vid, k: kid, w });
+    const kp = kid ? this.ents.get(kid) : null;
+    const dist = authoritative ? (kp && kp !== v ? Math.round(kp.pos.distanceTo(v.pos)) : 0) : Math.max(0, Math.min(9999, Math.round(+dist0 || 0)));
+    if (authoritative) send('kill', { v: vid, k: kid, w, m: dist });
     this.burst(_v.copy(v.pos).setY(v.pos.y + 1), 0x7ad0ff, 18, 6, 0.9);
     v.avatar.root.visible = false;
     const k = kid ? this.ents.get(kid) : null;
@@ -392,7 +394,7 @@ export class Match {
     let text;
     if (verb === 'storm') text = `${nm(v)} was lost in the Storm`;
     else if (verb === 'fall') text = `${nm(v)} fell to their death`;
-    else if (k && k !== v) text = `${nm(k)} ${verb} ${nm(v)}`;
+    else if (k && k !== v) text = `${nm(k)} ${verb} ${nm(v)} <span class="dist">${dist} m</span>`;
     else text = `${nm(v)} was eliminated`;
     this.addFeed(text, k && k.isLocal, v.isLocal);
     // drops

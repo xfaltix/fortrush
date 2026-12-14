@@ -424,7 +424,6 @@ const TEMPLATE = `
 <div id="piecehp"></div>
 <div id="buildmat"></div>
 <div id="matgains"></div>
-<div id="ammo"></div>
 <div id="progress"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17"/><circle class="fg" cx="20" cy="20" r="17"/></svg><span></span></div>
 <div id="prompt"></div>
 <div id="emotewheel"></div>
@@ -437,6 +436,7 @@ const TEMPLATE = `
   <div id="hotbar"></div>
 </div>
 <div id="vitals">
+  <div id="ammo"></div>
   <div class="vrow sh"><i>${ICON.shield}</i><span class="nums"><b id="v-sh-n">0</b><em>100</em></span><div class="bar"><div id="v-sh-b"></div></div></div>
   <div class="vrow hp"><i>${ICON.cross}</i><span class="nums"><b id="v-hp-n">100</b><em>100</em></span><div class="bar"><div id="v-hp-b"></div></div></div>
 </div>
