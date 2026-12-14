@@ -10,8 +10,8 @@ Die Dateien wurden in Mono-MP3 (96 kbit/s) konvertiert, gekürzt und normalisier
 |---|---|
 | `ar`, `scar`, `smg`, `pistol`, `pump`, `sniper`, `far_*` | [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) (AR-15, Carl Gustav M45, Walther PPQ, Winchester Model 12, Tikka T3 – Nah- und Fern-Mikrofonierung), über [petroulacl/fps-asset-kit](https://github.com/petroulacl/fps-asset-kit) |
 | `reload_ar`, `reload_pistol`, `pump_cock` | [Gun Reload Sounds – OpenGameArt](https://opengameart.org/content/gun-reload-sounds) |
-| `step_*`, `build_*`, `axe_*`, `bullet_soft*`, `hurt*`, `shield_break`, `hitmarker`, `headshot`, `swing*`, `pickup*`, `equip`, `chest_open` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), [Kenney RPG Audio](https://kenney.nl/assets/rpg-audio), [Kenney Foley Sounds](https://kenney.nl/assets/foley-sounds) |
-| `ui_click`, `ui_hover`, `ui_confirm` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds) |
+| `step_*`, `build_*`, `axe_*`, `bullet_soft*`, `hurt*`, `swing*` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), [Kenney RPG Audio](https://kenney.nl/assets/rpg-audio), [Kenney Foley Sounds](https://kenney.nl/assets/foley-sounds) |
+| `ui_click`, `ui_hover`, `ui_confirm`, `pickup*`, `chest_open`, `hitmarker`, `headshot`, `shield_break`, `equip`, `build_snap`, `elim`, `heal`, `bus_horn`, `victory`, `lobby_music` | Eigene Synthese (Fortnite-inspirierter Stil, komplett selbst komponiert, keine Epic-Games-Aufnahmen). Skript: `tools/synth_sounds.py` – Sounds anpassen und mit `python tools/synth_sounds.py` neu erzeugen (benötigt numpy, scipy, ffmpeg). |
 
 Kenney-Audio über [eturner58/game-assets](https://github.com/eturner58/game-assets).
 
