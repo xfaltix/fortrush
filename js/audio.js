@@ -1,13 +1,22 @@
 // Procedural Web Audio sound design (no binary assets needed)
 let ctx = null, master = null, sfxBus = null, musicBus = null, noiseBuf = null;
 let windGain = null, stormGain = null, chestGain = null, musicTimer = null;
-export const audioSettings = { master: 0.7, music: 0.5 };
+export const audioSettings = { master: 0.5, music: 0.5 };
+// Pegel: Die Samples sind sehr heiß gemastert (Peaks bei 0 dB) → SFX-Bus deutlich absenken,
+// dahinter ein Kompressor/Limiter, damit viele gleichzeitige Schüsse nicht clippen.
+const SFX_LEVEL = 0.38;
+const MAX_VOICES = 20;
+let activeVoices = 0;
+const lastPlayed = {};
 
 export function initAudio() {
   if (ctx) { ctx.resume(); return; }
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
-  master = ctx.createGain(); master.gain.value = audioSettings.master; master.connect(ctx.destination);
-  sfxBus = ctx.createGain(); sfxBus.connect(master);
+  master = ctx.createGain(); master.gain.value = audioSettings.master;
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -16; limiter.knee.value = 10; limiter.ratio.value = 12; limiter.attack.value = 0.002; limiter.release.value = 0.18;
+  master.connect(limiter); limiter.connect(ctx.destination);
+  sfxBus = ctx.createGain(); sfxBus.gain.value = SFX_LEVEL; sfxBus.connect(master);
   musicBus = ctx.createGain(); musicBus.gain.value = audioSettings.music * 0.35; musicBus.connect(master);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
@@ -121,6 +130,10 @@ function play(name, o = {}) {
   if (!ctx) return true;
   const buf = pick(name);
   if (!buf) return false;
+  // zu viele gleichzeitige / identische Sounds (z. B. 30 Bots feuern) → verwerfen statt übersteuern
+  const nowMs = performance.now();
+  if (!o.delay && (activeVoices >= MAX_VOICES || nowMs - (lastPlayed[name] || 0) < 25)) return true;
+  lastPlayed[name] = nowMs;
   let vol = o.vol ?? 1, d = 0;
   if (o.pos) {
     d = distTo(o.pos);
@@ -150,6 +163,7 @@ function play(name, o = {}) {
   const verb = (o.verb ?? 0) * (o.pos ? Math.min(1, 0.35 + d / 80) : 1);
   if (reverbIn && verb > 0.01) { const vg = ctx.createGain(); vg.gain.value = vol * verb; node.connect(vg).connect(reverbIn); }
   src.start(t);
+  activeVoices++; src.onended = () => { activeVoices = Math.max(0, activeVoices - 1); };
   return true;
 }
 
@@ -173,7 +187,7 @@ export function sfxShot(type, pos = null) {
   if (d > g[2]) return;
   // blend from the close recording to the mid-distance recording
   const far = d > 45;
-  const ok = play(far ? g[1] : g[0], { pos, vol: g[3] * (far ? 1.6 : 1.1), max: g[2], ref: 4, verb: 0.6, air: 110 });
+  const ok = play(far ? g[1] : g[0], { pos, vol: g[3] * (far ? 1.0 : 0.9), max: g[2], ref: 4, verb: 0.6, air: 110 });
   if (!ok) procShot(type, 1 / (1 + d * 0.06) * Math.max(0, 1 - d / g[2]));
 }
 function procShot(type, v) {
@@ -210,7 +224,8 @@ export function sfxChestOpen(pos = null) { if (!play('chest_open', { pos, vol: 1
 export function sfxElim() { if (!play('elim', { vol: 0.9, jitter: false })) { tone(330, 0.3, 0.3, 'square', 0, 2); tone(660, 0.2, 0.25, 'square', 0.1, 2); } }
 /** Footstep. surface: 'grass' | 'wood' | 'stone'. pos for other players (Fortnite: ~35 m audible). */
 export function sfxStep(surface = 'grass', pos = null, vol = 1) {
-  if (!play('step_' + surface, { pos, vol: (pos ? 0.9 : 0.32) * vol, max: 38, ref: 2.5, air: 60 })) if (!pos) noiseHit(0.05, 700, 0.05, 'bandpass', 1);
+  const snow = surface === 'snow'; // Schnee: gedämpftes, tieferes Knirschen aus dem Gras-Sample
+  if (!play(snow ? 'step_grass' : 'step_' + surface, { rate: snow ? 0.62 : 1, muffle: snow, pos, vol: (pos ? 0.9 : 0.32) * vol, max: 38, ref: 2.5, air: 60 })) if (!pos) noiseHit(0.05, 700, 0.05, 'bandpass', 1);
 }
 /** Slide: cloth/ground scrape */
 export function sfxSlide() { noiseHit(0.32, 900, 0.7, 'bandpass', 0.7); noiseHit(0.18, 300, 0.5); play('step_grass', { vol: 0.4, rate: 0.8 }); }

@@ -73,7 +73,10 @@ export const POIS = [
   { name: 'Fatal Fields', u: 0.60, v: 0.76, kind: 'farm', r: 44 },
   { name: 'Moisty Mire', u: 0.83, v: 0.79, kind: 'swamp', r: 54 },
   { name: 'Flush Factory', u: 0.37, v: 0.88, kind: 'factory', r: 36 },
+  { name: 'Frosty Peak', u: 0.84, v: 0.12, kind: 'snow', r: 34 },
 ];
+// Schneegebiet (Biom) im Nordosten der Insel: Zentrum in UV-Koordinaten, Radius in Metern
+export const SNOW = { u: 0.83, v: 0.13, r: 150 };
 export const uvToWorld = (u, v) => [(u - 0.5) * MAP_SIZE, (v - 0.5) * MAP_SIZE];
 export const worldToUV = (x, z) => [x / MAP_SIZE + 0.5, z / MAP_SIZE + 0.5];
 

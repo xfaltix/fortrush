@@ -35,7 +35,7 @@ export const DEFAULTS = {
   crosshair: 'white',
   cameraShake: true,
   // audio
-  master: 0.7,
+  master: 0.5,
   music: 0.5,
   // controls
   keys: { ...KEY_DEFAULTS },

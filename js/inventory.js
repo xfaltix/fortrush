@@ -108,6 +108,8 @@ export class InventoryUI {
         <section class="inv-panel eq"><header><span>Equipment</span></header><div class="inv-grid" id="inv-eq"></div></section>
       </div>
       <div class="inv-bar">
+        <span class="inv-hint">Drag &amp; drop equipment to rearrange</span>
+        <button class="inv-btn" id="inv-sort"><kbd>C</kbd><span id="inv-sort-l">Sort: Type</span></button>
         <button class="inv-btn" id="inv-split"><kbd>Z</kbd>Split</button>
         <button class="inv-btn" id="inv-drop"><kbd>X</kbd>Drop</button>
         <button class="inv-btn" id="inv-back"><kbd>ESC</kbd>Back</button>
@@ -119,6 +121,34 @@ export class InventoryUI {
     this.el.addEventListener('click', (e) => { const t = tileOf(e); if (t) this.setFocus(t.dataset.k, false); });
     this.el.addEventListener('dblclick', (e) => { const t = tileOf(e); if (t) this.equip(t.dataset.k); });
     this.el.addEventListener('contextmenu', (e) => { e.preventDefault(); const t = tileOf(e); if (t) this.equip(t.dataset.k); });
+    // ---- drag & drop: rearrange / swap / merge backpack slots ----
+    this.sortMode = 0;
+    this.dragging = null;
+    this.el.addEventListener('dragstart', (e) => {
+      const t = e.target.closest && e.target.closest('.inv-tile[draggable="true"]');
+      if (!t || !this.open) { e.preventDefault(); return; }
+      this.dragging = t.dataset.k;
+      t.classList.add('dragging');
+      try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.dataset.k); } catch (err) { /* ignore */ }
+    });
+    this.el.addEventListener('dragover', (e) => {
+      const t = e.target.closest && e.target.closest('.inv-tile');
+      if (!this.dragging || !t || !t.dataset.k.startsWith('slot:')) return;
+      e.preventDefault();
+      if (!t.classList.contains('dragover')) { this.el.querySelectorAll('.dragover').forEach((x) => x.classList.remove('dragover')); t.classList.add('dragover'); }
+    });
+    this.el.addEventListener('drop', (e) => {
+      const t = e.target.closest && e.target.closest('.inv-tile');
+      const from = this.dragging;
+      this.endDrag();
+      const m = this.hud.m;
+      if (!m || !from || !t || !t.dataset.k.startsWith('slot:')) return;
+      e.preventDefault();
+      const i = +from.split(':')[1], j = +t.dataset.k.split(':')[1];
+      if (m.moveSlot(i, j)) { SFX.sfxClick(); this.focus = 'slot:' + j; this.update(m, true); }
+    });
+    this.el.addEventListener('dragend', () => this.endDrag());
+    $('#inv-sort', this.el).onclick = () => this.sort();
     $('#inv-split', this.el).onclick = () => this.drop(true);
     $('#inv-drop', this.el).onclick = () => this.drop(false);
     $('#inv-back', this.el).onclick = () => this.close();
@@ -126,8 +156,29 @@ export class InventoryUI {
       if (!this.open || e.repeat) return;
       if (e.code === 'KeyZ') this.drop(true);
       else if (e.code === 'KeyX') this.drop(false);
+      else if (e.code === 'KeyC') this.sort();
       else if (e.code === 'Enter' || e.code === 'NumpadEnter') this.equip(this.focus);
     });
+  }
+
+  endDrag() {
+    this.dragging = null;
+    this.el.querySelectorAll('.dragging,.dragover').forEach((x) => x.classList.remove('dragging', 'dragover'));
+    if (this.pendingRender && this.hud.m) { this.pendingRender = false; this.update(this.hud.m, true); }
+  }
+
+  /** Sort the backpack; every click sorts by the current mode, then advances to the next mode label. */
+  sort() {
+    const m = this.hud.m;
+    if (!m || !this.open) return;
+    const modes = ['type', 'rarity', 'name'], names = ['Type', 'Rarity', 'Name'];
+    m.sortSlots(modes[this.sortMode]);
+    SFX.sfxConfirm();
+    this.sortMode = (this.sortMode + 1) % modes.length;
+    $('#inv-sort-l', this.el).textContent = 'Sort: ' + names[this.sortMode];
+    const s = m.inv.sel;
+    this.focus = s >= 0 && m.inv.slots[s] ? 'slot:' + s : this.focus;
+    this.update(m, true);
   }
 
   toggle() { if (this.open) this.close(); else this.show(); }
@@ -194,6 +245,7 @@ export class InventoryUI {
     const inv = m.inv;
     const key = JSON.stringify([inv.slots.map((s) => s && [s.type, s.rarity, s.qty, s.mag]), inv.sel, m.buildMode, inv.ammo, inv.mats]);
     if (key === this.key && !force) return;
+    if (this.dragging) { this.pendingRender = true; return; } // don't rebuild the DOM mid-drag
     this.key = key;
     this.renderTiles(m);
     this.applyFocus(m);
@@ -202,7 +254,7 @@ export class InventoryUI {
   tile(k, o = {}) {
     const R = RARITY[o.rarity || 0];
     const cls = ['inv-tile', o.empty ? 'empty' : '', o.equipped ? 'equipped' : ''].filter(Boolean).join(' ');
-    return `<div class="${cls}" data-k="${k}" style="--c:${R.color};--d:${R.dark}">${o.img || ''}${o.stars ? `<span class="t-stars">${stars(o.stars - 1)}</span>` : ''}${o.count != null ? `<span class="cnt">${o.count}${o.mini ? `<i>${o.mini}</i>` : ''}</span>` : ''}</div>`;
+    return `<div class="${cls}" data-k="${k}"${k.startsWith('slot:') && !o.empty ? ' draggable="true"' : ''} style="--c:${R.color};--d:${R.dark}">${o.img || ''}${o.stars ? `<span class="t-stars">${stars(o.stars - 1)}</span>` : ''}${o.count != null ? `<span class="cnt">${o.count}${o.mini ? `<i>${o.mini}</i>` : ''}</span>` : ''}</div>`;
   }
 
   renderTiles(m) {

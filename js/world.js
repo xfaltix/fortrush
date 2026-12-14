@@ -27,7 +27,7 @@ function gradient(geo, lo, hi, y0, y1) {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
   return geo;
 }
-import { MAP_SIZE, HALF, POIS, uvToWorld, TILE as T, WALL_H as H } from './config.js';
+import { MAP_SIZE, HALF, POIS, SNOW, uvToWorld, TILE as T, WALL_H as H } from './config.js';
 import { makeNoise2D, mulberry32, clamp, smooth, rayCylinder, rayAABB } from './util.js';
 import { BuildSystem } from './building.js';
 import { TEX } from './textures.js';
@@ -43,6 +43,7 @@ const ROADS = [
   ['Loot Lake', 'Anarchy Acres'], ['Anarchy Acres', 'Tomato Town'], ['Tomato Town', 'Wailing Woods'], ['Tomato Town', 'Dusty Depot'],
   ['Wailing Woods', 'Lonely Lodge'], ['Lonely Lodge', 'Retail Row'], ['Retail Row', 'Dusty Depot'], ['Dusty Depot', 'Tilted Towers'],
   ['Tilted Towers', 'Loot Lake'], ['Tilted Towers', 'Greasy Grove'], ['Greasy Grove', 'Snobby Shores'], ['Greasy Grove', 'Shifty Shafts'],
+  ['Frosty Peak', 'Wailing Woods'], ['Frosty Peak', 'Anarchy Acres'],
   ['Shifty Shafts', 'Salty Springs'], ['Salty Springs', 'Dusty Depot'], ['Salty Springs', 'Fatal Fields'], ['Fatal Fields', 'Moisty Mire'],
   ['Fatal Fields', 'Flush Factory'], ['Flush Factory', 'Shifty Shafts'], ['Retail Row', 'Moisty Mire'], ['Junk Junction', 'Anarchy Acres'],
 ];
@@ -76,6 +77,8 @@ export class World {
     this.buildPOIs();
     this.pieceDefs = [...this.builds.pieces.values()].map((p) => ({ type: p.type, mat: p.mat, ix: p.ix, iy: p.iy, iz: p.iz, dir: p.dir, world: true, v: p.v, tint: p.tint }));
     this.scatter();
+    this.scatterLoot();
+    this.buildSnowfall();
     this.buildMapImage();
   }
 
@@ -92,10 +95,22 @@ export class World {
     return smooth(clamp((0.97 - d) / 0.12, 0, 1));
   }
 
+  /** 0..1 snow coverage (organic edge via noise). */
+  snowAt(x, z) {
+    if (!this.snowC) { const [sx, sz] = uvToWorld(SNOW.u, SNOW.v); this.snowC = [sx, sz]; }
+    const dx = x - this.snowC[0], dz = z - this.snowC[1];
+    const d = Math.sqrt(dx * dx + dz * dz);
+    if (d > SNOW.r * 1.5) return 0;
+    const r = SNOW.r * (1 + this.noise2(x * 0.012, z * 0.012) * 0.28);
+    return smooth(clamp((r - d) / (SNOW.r * 0.3), 0, 1));
+  }
+
   rawHeight(x, z) {
     const land = this.islandMask(x, z);
     let hills = 7 + this.fbm(x * 0.0045, z * 0.0045) * 9 + Math.max(0, this.fbm(x * 0.002 + 9, z * 0.002 - 3, 3)) * 26;
     hills += Math.abs(this.noise(x * 0.02, z * 0.02)) * 1.5;
+    const sn = this.snowAt(x, z);
+    if (sn > 0) hills += sn * (9 + Math.abs(this.noise(x * 0.013, z * 0.013)) * 22 + this.noise2(x * 0.05, z * 0.05) * 2);
     return -12 + (hills + 12) * land;
   }
 
@@ -180,6 +195,11 @@ export class World {
     // patches
     if (n2 > 0.78) { r *= 0.9; g *= 0.95; }
     if (slope > 0.55) { const s = clamp((slope - 0.55) * 3, 0, 1); r += (0.55 - r) * s; g += (0.48 - g) * s; b += (0.36 - b) * s; }
+    const sn = this.snowAt(x, z);
+    if (sn > 0 && h > 1.6) {
+      const k = sn * (1 - clamp((slope - 0.9) * 2.0, 0, 0.3)) * (0.93 + n2 * 0.07);
+      r += (0.95 - r) * k; g += (0.97 - g) * k; b += (1.0 - b) * k;
+    }
     if (h < 2.2) { const s = clamp((2.2 - h) / 1.5, 0, 1); r += (0.86 - r) * s; g += (0.78 - g) * s; b += (0.52 - b) * s; }
     const rd = this.roadDist(x, z);
     if (rd < 3.2 && h > 1.5) { const s = smooth(clamp((3.2 - rd) / 1.4, 0, 1)); r += (0.62 - r) * s; g += (0.55 - g) * s; b += (0.4 - b) * s; }
@@ -532,6 +552,7 @@ export class World {
       else if (k === 'mine') { count = 4; sizes = [[2, 2], [3, 2]]; floorsR = [1]; mats = ['stone', 'wood']; roof = 'flat'; }
       else if (k === 'junk') { count = 2; sizes = [[2, 3]]; floorsR = [1]; mats = ['metal']; roof = 'flat'; }
       else if (k === 'lake') { count = 2; sizes = [[3, 3]]; floorsR = [1, 2]; mats = ['wood']; }
+      else if (k === 'snow') { count = 6; sizes = [[3, 3], [3, 2], [2, 3], [4, 3]]; floorsR = [1, 2]; mats = ['wood', 'wood', 'stone']; roof = 'cone'; }
       const rects = [];
       let tries = 0;
       while (plans.length < count && tries++ < 200) {
@@ -558,12 +579,12 @@ export class World {
         }
       } else {
         for (const pl of plans) {
-          this.building(rand, pl[0], pl[1], pl[2], pl[3], pl[4], pl[5], roof, base, { chest: k === 'city' ? 0.8 : 0.6, kind: k });
+          this.building(rand, pl[0], pl[1], pl[2], pl[3], pl[4], pl[5], roof, base, { chest: k === 'city' ? 1 : 0.85, kind: k });
           this.footprints.push([pl[0] * T, pl[1] * T, (pl[0] + pl[2]) * T, (pl[1] + pl[3]) * T]);
         }
       }
       // outdoor loot
-      const n = 4 + Math.floor(rand() * 4);
+      const n = 9 + Math.floor(rand() * 6);
       for (let i = 0; i < n; i++) {
         const a = rand() * Math.PI * 2, rr = rand() * p.r;
         const x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr;
@@ -615,7 +636,7 @@ export class World {
     const pineG = gradient(mergeGeometries(pineParts), 0x6a8a60, 0xffffff, 1.2, 7.0);
     const trunkM = new THREE.MeshLambertMaterial({ color: 0x7a5434 });
     const leafM = new THREE.MeshLambertMaterial({ color: 0x5fb83a, vertexColors: true });
-    const pineM = new THREE.MeshLambertMaterial({ color: 0x3a8a3c, vertexColors: true });
+    const pineM = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }); // Farbe pro Instanz (Schnee-Kiefern)
     addWind(leafM, 0.035, 2.5, 1.1);
     addWind(pineM, 0.03, 1.5, 1.0);
     const MAXT = 2600;
@@ -637,7 +658,8 @@ export class World {
       if (this.roadDist(x, z) < 5) continue;
       const dens = this.noise2(x * 0.008, z * 0.008);
       if (!woods && dens < 0.05 && rand() < 0.75) continue;
-      const pine = woods ? rand() < 0.7 : rand() < 0.15;
+      const snow = this.snowAt(x, z);
+      const pine = snow > 0.3 ? rand() < 0.92 : woods ? rand() < 0.7 : rand() < 0.15;
       const s = 0.9 + rand() * 0.9;
       const i = this.trunks.count++;
       mtx.compose(new THREE.Vector3(x, h - 0.2, z), q.setFromEuler(e.set(0, rand() * 6.28, 0)), new THREE.Vector3(s, s, s));
@@ -646,10 +668,12 @@ export class World {
       if (pine) { this.pines.setMatrixAt(i, mtx); this.leaves.setMatrixAt(i, zero); }
       else { this.leaves.setMatrixAt(i, mtx); this.pines.setMatrixAt(i, zero); }
       this.leaves.setColorAt(i, col.setHSL(0.25 + rand() * 0.07, 0.62, 0.5 + rand() * 0.12));
+      { const gcol = new THREE.Color(0x3a8a3c); this.pines.setColorAt(i, snow > 0.2 ? gcol.lerp(new THREE.Color(0xeef6ff), Math.min(0.85, snow * (0.55 + rand() * 0.35))) : gcol); }
       this.addRes({ kind: 'tree', mat: 'wood', x, y: h, z, r: 0.5 * s, h: 4.5 * s, hp: 200 + s * 100, inst: i, s, pine });
     }
     this.pines.count = this.leaves.count = this.trunks.count;
     if (this.leaves.instanceColor) this.leaves.instanceColor.needsUpdate = true;
+    if (this.pines.instanceColor) this.pines.instanceColor.needsUpdate = true;
 
     // --- rocks ---
     const rockG = new THREE.IcosahedronGeometry(1, 1);
@@ -734,7 +758,7 @@ export class World {
     while (this.bushes.count < 900 && tries++ < 6000) {
       const x = (rand() - 0.5) * MAP_SIZE * 0.92, z = (rand() - 0.5) * MAP_SIZE * 0.92;
       const h = this.heightAt(x, z);
-      if (h < 2.2 || this.insideFootprint(x, z, 1.5) || this.roadDist(x, z) < 3) continue;
+      if (h < 2.2 || this.insideFootprint(x, z, 1.5) || this.roadDist(x, z) < 3 || this.snowAt(x, z) > 0.4) continue;
       const s = 0.8 + rand() * 0.6;
       const i = this.bushes.count++;
       mtx.compose(new THREE.Vector3(x, h + s * 0.4, z), q.identity(), new THREE.Vector3(s * 1.2, s * 0.9, s * 1.2));
@@ -762,7 +786,7 @@ export class World {
     while (placed < GN && tries++ < GN * 2) {
       const x = (rand() - 0.5) * MAP_SIZE * 0.92, z = (rand() - 0.5) * MAP_SIZE * 0.92;
       const h = this.heightAt(x, z);
-      if (h < 2.4 || h < this.waterLevelAt(x, z) + 0.3 || this.insideFootprint(x, z, 0.5) || this.roadDist(x, z) < 3.4) continue;
+      if (h < 2.4 || h < this.waterLevelAt(x, z) + 0.3 || this.insideFootprint(x, z, 0.5) || this.roadDist(x, z) < 3.4 || this.snowAt(x, z) > 0.35) continue;
       const sc = 0.7 + rand() * 0.9;
       const cx = Math.min(CH - 1, Math.floor((x + HALF) / CS)), cz = Math.min(CH - 1, Math.floor((z + HALF) / CS));
       buckets[cz * CH + cx].push([x, h - 0.05, z, rand() * 6, sc, 0.26 + rand() * 0.04, 0.34 + rand() * 0.12]);
@@ -844,6 +868,7 @@ export class World {
       suburb: ['fence', 'barrel', 'crate', 'sign'], villa: ['fence', 'crate', 'barrel'], farm: ['fence', 'fence', 'crate', 'barrel', 'bench', 'log'],
       woods: ['tent', 'campfire', 'log', 'log', 'crate'], lodge: ['tent', 'campfire', 'log', 'sign'], swamp: ['log', 'barrel', 'crate'],
       haunted: ['crate', 'barrel', 'sign', 'log'], mine: ['barrel', 'crate', 'bench', 'log'], depot: ['barrel', 'barrel', 'crate', 'crate', 'cone'],
+      snow: ['tent', 'campfire', 'log', 'log', 'crate', 'barrel'],
       factory: ['barrel', 'barrel', 'crate', 'cone'], junk: ['barrel', 'crate', 'cone'], lake: ['crate', 'barrel', 'log'],
     };
     for (const poi of this.pois) {
@@ -995,6 +1020,60 @@ export class World {
     WIND.uTime.value = t;
     if (this.waterNormal) { this.waterNormal.offset.x = t * 0.012; this.waterNormal.offset.y = t * 0.007; }
     this.clouds.rotation.y = t * 0.002;
+    if (cam) this.updateSnowfall(t, cam);
+  }
+
+  // ---------- extra Loot: gleichmäßig verteilte Bodenitems & Truhen im Gelände ----------
+  scatterLoot() {
+    const rand = mulberry32(WORLD_SEED + 77);
+    const ok = (x, z, pad) => {
+      const y = this.heightAt(x, z);
+      return y > 2.6 && y > this.waterLevelAt(x, z) + 0.5 && !this.insideFootprint(x, z, pad) ? y : null;
+    };
+    const L = 34; // ein Bodenloot-Punkt pro 34×34 m Zelle (mit Wahrscheinlichkeit)
+    for (let gx = -HALF + L / 2; gx < HALF; gx += L) for (let gz = -HALF + L / 2; gz < HALF; gz += L) {
+      if (rand() > 0.72) continue;
+      const x = gx + (rand() - 0.5) * L * 0.8, z = gz + (rand() - 0.5) * L * 0.8;
+      const y = ok(x, z, 2);
+      if (y != null) this.lootPoints.push([x, y + 0.15, z]);
+    }
+    const C = 85; // Truhen im Freien: grob eine pro 85×85 m Zelle
+    for (let gx = -HALF + C / 2; gx < HALF; gx += C) for (let gz = -HALF + C / 2; gz < HALF; gz += C) {
+      if (rand() > 0.7) continue;
+      const x = gx + (rand() - 0.5) * C * 0.7, z = gz + (rand() - 0.5) * C * 0.7;
+      const y = ok(x, z, 3);
+      if (y != null && !this.poiAt(x, z, -4)) this.chestPoints.push([x, y + 0.12, z, Math.floor(rand() * 4)]);
+    }
+  }
+
+  // ---------- Schneefall (folgt der Kamera, nur im Schneegebiet) ----------
+  buildSnowfall() {
+    const n = 1100, W = 70, Hh = 32;
+    this.snowN = n; this.snowBox = [W, Hh];
+    const g = new THREE.BufferGeometry();
+    this.snowSeed = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { this.snowSeed[i * 4] = Math.random(); this.snowSeed[i * 4 + 1] = Math.random(); this.snowSeed[i * 4 + 2] = Math.random(); this.snowSeed[i * 4 + 3] = 0.6 + Math.random() * 0.8; }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    const m = new THREE.PointsMaterial({ color: 0xffffff, size: 0.2, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: true });
+    this.snowfall = new THREE.Points(g, m);
+    this.snowfall.frustumCulled = false; this.snowfall.visible = false;
+    this.scene.add(this.snowfall);
+  }
+  updateSnowfall(t, cam) {
+    const p = cam.position, sn = this.snowAt(p.x, p.z) * (p.y < 140 ? 1 : 0);
+    const s = this.snowfall;
+    if (sn < 0.12) { s.visible = false; return; }
+    s.visible = true; s.material.opacity = Math.min(0.95, sn * 1.2);
+    const [W, Hh] = this.snowBox, a = s.geometry.attributes.position.array, sd = this.snowSeed;
+    const md = (v, m) => ((v % m) + m) % m;
+    for (let i = 0; i < this.snowN; i++) {
+      const k = i * 4, sp = sd[k + 3];
+      // Flocken sind weltfest und werden um die Kamera herum gewrappt
+      a[i * 3] = p.x - W / 2 + md(sd[k] * W + Math.sin(t * 0.7 + i) * 0.8 - p.x, W);
+      a[i * 3 + 1] = p.y + 4 - Hh / 2 + md(sd[k + 1] * Hh - t * 2.1 * sp - p.y, Hh);
+      a[i * 3 + 2] = p.z - W / 2 + md(sd[k + 2] * W - p.z, W);
+    }
+    s.geometry.attributes.position.needsUpdate = true;
   }
 
   // ---------- 2D map image ----------

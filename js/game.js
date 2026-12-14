@@ -165,7 +165,7 @@ export class Match {
     const r = mulberry32(this.seed + 99);
     const pts = this.world.lootPoints;
     pts.forEach((p, i) => {
-      if (r() > 0.78) return;
+      if (r() > 0.93) return;
       const roll = r();
       let item;
       if (roll < 0.55) item = rollWeapon(r);
@@ -179,7 +179,6 @@ export class Match {
     });
     const chestMat = new THREE.MeshBasicMaterial({ color: 0xffd040, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending });
     this.world.chestPoints.forEach((c, i) => {
-      if (r() > 0.85) return;
       const m = makeChestModel();
       m.position.set(c[0], c[1], c[2]);
       m.rotation.y = c[3] * Math.PI / 2;
@@ -775,6 +774,51 @@ export class Match {
     this.fireCd = Math.max(this.fireCd, 0.25);
     SFX.sfxClick();
   }
+  /** Inventory: move/swap/merge backpack slot i onto slot j. The equipped item stays equipped. */
+  moveSlot(i, j) {
+    const inv = this.inv;
+    if (i === j || !inv.slots[i] || j < 0 || j >= inv.slots.length || i < 0 || i >= inv.slots.length) return false;
+    const a = inv.slots[i], b = inv.slots[j];
+    if (b && a.kind === 'consumable' && b.kind === 'consumable' && a.type === b.type) {
+      // same consumable → merge stacks
+      const room = CONSUMABLES[b.type].stack - b.qty, take = Math.min(room, a.qty);
+      if (take > 0) {
+        b.qty += take; a.qty -= take;
+        if (a.qty <= 0) { inv.slots[i] = null; if (inv.sel === i) inv.sel = j; if (this.using && this.using.slot === a) this.using.slot = b; }
+        return true;
+      }
+    }
+    inv.slots[i] = b; inv.slots[j] = a;
+    if (inv.sel === i) inv.sel = j; else if (inv.sel === j) inv.sel = i;
+    return true;
+  }
+  /** Inventory: sort backpack. mode: 'type' | 'rarity' | 'name'. Equipped item stays equipped. */
+  sortSlots(mode = 'type') {
+    const inv = this.inv;
+    const held = inv.sel >= 0 ? inv.slots[inv.sel] : null;
+    const name = (s) => (s.kind === 'weapon' ? WEAPONS[s.type].name : CONSUMABLES[s.type].name);
+    const grp = (s) => (s.kind === 'weapon' ? 0 : CONSUMABLES[s.type].kind === 'shield' ? 1 : 2);
+    const cmp = {
+      type: (x, y) => grp(x) - grp(y) || (x.type < y.type ? -1 : x.type > y.type ? 1 : 0) || y.rarity - x.rarity || y.qty - x.qty,
+      rarity: (x, y) => y.rarity - x.rarity || grp(x) - grp(y) || name(x).localeCompare(name(y)),
+      name: (x, y) => name(x).localeCompare(name(y)) || y.rarity - x.rarity,
+    }[mode] || ((x, y) => 0);
+    // merge partial consumable stacks first
+    const items = inv.slots.filter(Boolean);
+    for (const s of items) {
+      if (s.kind !== 'consumable' || s.qty <= 0) continue;
+      for (const o of items) {
+        if (o === s || o.kind !== 'consumable' || o.type !== s.type || o.qty <= 0 || s.qty <= 0) continue;
+        const take = Math.min(CONSUMABLES[s.type].stack - s.qty, o.qty);
+        if (take > 0) { s.qty += take; o.qty -= take; if (this.using && this.using.slot === o) this.using.slot = s; }
+      }
+    }
+    const list = items.filter((s) => s.qty > 0 || s.kind === 'weapon').sort(cmp);
+    inv.slots = list.concat(new Array(inv.slots.length - list.length).fill(null));
+    inv.sel = held ? inv.slots.indexOf(held) : inv.sel;
+    if (held && inv.sel < 0) inv.sel = -1;
+    return true;
+  }
   canPickup(it) {
     if (it.kind === 'weapon') return this.inv.slots.some((s) => !s) || this.inv.sel >= 0;
     if (it.kind === 'consumable') return this.inv.slots.some((s) => !s || (s.kind === 'consumable' && s.type === it.type && s.qty < CONSUMABLES[s.type].stack)) || this.inv.sel >= 0;
@@ -1305,6 +1349,7 @@ export class Match {
   surfaceOf(e) {
     const W = this.world, th = W.heightAt(e.pos.x, e.pos.z);
     if (e.pos.y - th > 0.3) { const p = W.builds.surfacePiece ? W.builds.surfacePiece(e.pos) : null; return p && p.mat === 'stone' ? 'stone' : p && p.mat === 'metal' ? 'stone' : 'wood'; }
+    if (W.snowAt && W.snowAt(e.pos.x, e.pos.z) > 0.5 && !(W.roadDist && W.roadDist(e.pos.x, e.pos.z) < 3)) return 'snow';
     return W.roadDist && W.roadDist(e.pos.x, e.pos.z) < 3 ? 'stone' : 'grass';
   }
 
