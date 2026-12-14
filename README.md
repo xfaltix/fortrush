@@ -8,7 +8,7 @@ Ein Fortnite-inspiriertes Battle Royale, das komplett im Browser läuft – ohne
 - **Bot-Auffüllung:** Jede Lobby hat 40 Plätze. Nach 12 Sekunden Matchmaking werden alle freien Plätze mit Bots gefüllt. Die Bots werden vom Host (Spieler mit der kleinsten ID) simuliert; verlässt der Host das Spiel, übernimmt automatisch der nächste.
 - **Custom Matchmaking:** Gleichen Schlüssel eingeben → private Lobby mit Freunden.
 - **Lobby im Fortnite-Stil:** Tabs (Lobby, Battle Pass, Challenges, Locker, Item Shop, Profil …), Level/XP, Daily Challenges, leuchtendes Podest, Spielmodus-Box mit gelbem PLAY-Button, Skin-Auswahl im Locker, Namen per Klick ändern.
-- **Ingame-HUD wie im Original:** Kompass mit Gradzahlen, Minimap mit POI-Namen und Sturmkreis, Sturm-Timer / Spieler übrig / Kills, Killfeed, Schild- und HP-Leisten, Material-Anzeige (Holz/Stein/Metall), Bau-Leiste (Q X C Tab Y), Waffen-Hotbar (F, 1–5) mit Seltenheitsfarben, Loot-Karten („Legendary | Ranged Weapon“), „Backpack full!“, Schadenszahlen, Hitmarker, Victory-Royale-Banner, große Karte (A–J / 1–10).
+- **Ingame-HUD wie im Original:** Kompass mit Gradzahlen, Minimap mit POI-Namen und Sturmkreis, Sturm-Timer / Spieler übrig / Kills, Killfeed, Schild- und HP-Leisten, Material-Anzeige (Holz/Stein/Metall), Bau-Leiste (Q X C V Y), Waffen-Hotbar (F, 1–5) mit Seltenheitsfarben, Loot-Karten („Legendary | Ranged Weapon“), „Backpack full!“, Schadenszahlen, Hitmarker, Victory-Royale-Banner, große Karte (A–J / 1–10).
 - **Gameplay:** Battle Bus, Absprung + Gleiter, 18 POIs (Tilted Towers, Loot Lake, Retail Row …), Kisten und Boden-Loot, 8 Waffen (AR, SCAR, Pump, SMG, Pistole, Sniper, Zapotron, Spitzhacke), Heilung/Schild, Abbauen von Bäumen/Steinen/Autos, Bauen von Wänden/Böden/Treppen/Dächern in Holz/Stein/Metall, sich verkleinernder Sturm.
 - Echte Sound-Aufnahmen mit 3D-Positionierung (Web Audio), automatische Grafikqualität (bzw. `?low` an die URL hängen).
 
@@ -41,6 +41,8 @@ Im Browser ohne Maus-Lock (z. B. in eingebetteten Vorschauen) bleibt der Cursor 
 
 ## Emotes
 
+**Inventar:** Tab öffnet ein Inventar im Stil von Fortnite (Info-Karte links mit DPS und Werten, rechts „Traps & Resources“, „Ammo“ und „Equipment“). Maus über ein Item zeigt die Werte, Doppelklick oder Enter rüstet aus, X wirft das Item weg, Z halbiert Stapel (Munition, Material, Heilitems). ESC oder Tab schließt. Die Taste ist unter Einstellungen → Tastatur änderbar. Das Dach liegt jetzt nur noch auf V.
+
 B gedrückt halten öffnet das Emote-Rad. Maus in Richtung des Emotes bewegen und loslassen (oder 1–6 drücken). Es gibt Dance, Floss, Wave, Take the L, Clap und Salute, jeweils mit eigener Musik. Emotes werden im Multiplayer synchronisiert, und Bots tanzen nach einem Kill. In der Lobby kannst du über „Emotes“ oder mit B ebenfalls tanzen.
 
 ## Einstellungen
@@ -56,7 +58,8 @@ Die Einstellungen werden im Browser gespeichert (localStorage).
 
 ## Sound
 
-- Realistische Aufnahmen (CC0) für alle Waffen, Nachladen, Schritte (Gras/Holz/Stein), Bauen, Spitzhacke, Treffer, Kisten und UI.
+- Realistische Aufnahmen (CC0) für alle Waffen, Nachladen, Schritte (Gras/Holz/Stein), Bauen und Spitzhacke.
+- Eigene Fortnite-inspirierte Sounds für UI, Loot-Pickup, Kisten (Harfen-Glitzern), Hitmarker/Headshot, Schild-Break (Glas), Elimination, Heilen, Bus-Hupe und die Victory-Royale-Fanfare, dazu ein 38-Sekunden-Lobby-Loop (100 BPM, Chill-Funk mit Pad, Bass, Arp und Melodie). Quelle: `tools/synth_sounds.py`.
 - Jeder Sound hat eine Position in der Welt: Lautstärke sinkt mit der Entfernung, Richtung (links/rechts) wird hörbar, ferne Schüsse klingen dumpfer (Luftdämpfung) und kommen mit Schallverzögerung an.
 - Reichweiten: Schritte ca. 38 m, Bauen ca. 60 m, SMG/Pistole 150–170 m, AR/SCAR 260 m, Sniper 520 m – nicht mehr über die ganze Map.
 - Ab ca. 45 m werden eigene Fern-Aufnahmen („Echo-Knall") genutzt, dazu ein leichter Hall.
@@ -117,6 +120,7 @@ Alle externen Assets sind **CC0 (Public Domain)**, Details in [`assets/CREDITS.m
 | Rechte Maustaste (im Edit) | Bauteil zurücksetzen |
 | B | Emote-Rad (halten) |
 | M | Karte |
+| Tab | Inventar (Waffen, Ressourcen, Munition; Z teilen, X wegwerfen, Doppelklick/Enter ausrüsten) |
 | Esc | Menü |
 
 ## Auf GitHub hosten

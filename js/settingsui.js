@@ -38,7 +38,7 @@ const TABS = [
     { k: 'master', label: 'Master Volume', type: 'range', min: 0, max: 1, step: 0.05, fmt: (v) => Math.round(v * 100) + '%' },
     { k: 'music', label: 'Music Volume', type: 'range', min: 0, max: 1, step: 0.05, fmt: (v) => Math.round(v * 100) + '%' },
   ] },
-  { id: 'controls', name: 'Keyboard Controls', rows: [{ h: 'Movement' }, 'forward', 'back', 'left', 'right', 'jump', 'crouch', { h: 'Combat' }, 'fire', 'aim', 'reload', 'interact', 'pickaxe', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5', { h: 'Building' }, 'wall', 'floor', 'stair', 'cone', 'edit', { h: 'Communication' }, 'map', 'emote'].map((r) => (typeof r === 'string' ? { key: r, label: KEY_LABELS[r], type: 'key' } : r)) },
+  { id: 'controls', name: 'Keyboard Controls', rows: [{ h: 'Movement' }, 'forward', 'back', 'left', 'right', 'jump', 'crouch', { h: 'Combat' }, 'fire', 'aim', 'reload', 'interact', 'pickaxe', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5', { h: 'Building' }, 'wall', 'floor', 'stair', 'cone', 'edit', { h: 'Communication' }, 'map', 'emote', { h: 'Menus' }, 'inventory'].map((r) => (typeof r === 'string' ? { key: r, label: KEY_LABELS[r], type: 'key' } : r)) },
 ];
 const GROUP_KEYS = { video: ['preset', 'renderScale', 'viewDistance', 'fov', 'shadows', 'bloom', 'colorBoost', 'showFps'], game: ['sens', 'adsSens', 'invertY', 'editOnRelease', 'damageNumbers', 'crosshair'], audio: ['master', 'music'] };
 

@@ -5,6 +5,7 @@ import { esc } from './game.js';
 import { input } from './input.js';
 import { settings, keyName, onSettings } from './settings.js';
 import { EMOTES } from './character.js';
+import { InventoryUI } from './inventory.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const EMOTE_ICON = {
@@ -33,6 +34,7 @@ export class HUD {
     this.feedItems = [];
     this.kickV = 0;
     this.buildHotbar();
+    this.invUI = new InventoryUI(this);
     $('#btn-lobby', this.el).onclick = () => app.returnToLobby();
     $('#btn-lobby2', this.el).onclick = () => app.returnToLobby();
     $('#btn-spec', this.el).onclick = () => { $('#death', this.el).classList.add('min'); };
@@ -108,7 +110,7 @@ export class HUD {
     $('#sq-name', this.el).textContent = m.local.name;
     this.lastSlots = '';
   }
-  exit() { this.el.classList.remove('on'); this.m = null; $('#bigmap', this.el).classList.remove('on'); $('#pause', this.el).classList.remove('on'); }
+  exit() { this.invUI.hide(); this.el.classList.remove('on'); this.m = null; $('#bigmap', this.el).classList.remove('on'); $('#pause', this.el).classList.remove('on'); }
 
   iconFor(it) { return this.app.iconFor(it); }
 
@@ -174,6 +176,7 @@ export class HUD {
     const inv = m.inv;
     const st = m.storm.state;
     const mt = m.mt;
+    this.invUI.update(m);
     this.el.classList.toggle('build', m.buildMode);
     this.el.classList.toggle('editing', !!m.editing);
     this.el.classList.toggle('canedit', !m.editing && !!m.editTarget);
@@ -381,7 +384,7 @@ export class HUD {
     this.drawArrow(c, px, py, m.camYaw, 11);
   }
   setMap(open) { $('#bigmap', this.el).classList.toggle('on', open); if (open && this.m) this.drawBigMap(this.m); }
-  setPause(open) { $('#pause', this.el).classList.toggle('on', open); }
+  setPause(open) { if (open) this.invUI.hide(); $('#pause', this.el).classList.toggle('on', open); }
 }
 
 const cols = 'ABCDEFGHIJ'.split('');
@@ -425,9 +428,10 @@ const TEMPLATE = `
   <div class="vrow hp"><i>${ICON.cross}</i><span class="nums"><b id="v-hp-n">100</b><em>100</em></span><div class="bar"><div id="v-hp-b"></div></div></div>
 </div>
 <div id="bigmap"><div class="bm-wrap"><div class="bm-cols">${cols.map((c) => `<span>${c}</span>`).join('')}</div><div class="bm-rows">${cols.map((_, i) => `<span>${i + 1}</span>`).join('')}</div><canvas width="760" height="760"></canvas></div><div class="bm-help"><kbd>M</kbd> Close map</div></div>
+<div id="inventory" class="overlay"></div>
 <div id="pause" class="overlay"><div class="pm"><h2>GAME MENU</h2><button id="pm-resume">Resume</button>
   <button id="pm-settings">Settings</button>
-  <div class="keys"><b>Controls</b><span>WASD move · Space jump · Shift crouch · LMB fire · RMB aim · R reload · E interact</span><span>1–5 slots · F pickaxe · Q wall · X floor · C stairs · V/Tab cone · RMB in build mode = material · G edit · B emote · M map (rebind in Settings)</span></div>
+  <div class="keys"><b>Controls</b><span>WASD move · Space jump · Shift crouch · LMB fire · RMB aim · R reload · E interact</span><span>1–5 slots · F pickaxe · Q wall · X floor · C stairs · V cone · Tab inventory · RMB in build mode = material · G edit · B emote · M map (rebind in Settings)</span></div>
   <button id="pm-lobby" class="danger">Return to Lobby</button></div></div>
 <div id="victory" class="overlay"><div class="vbanner"><span class="v1">#1</span><span class="vtxt">Victory Royale!</span></div>
   <div class="bottombar"><span class="vk">Eliminations: <b id="v-kills">0</b></span><button><kbd>M</kbd> View Match Stats</button><button>Report Player</button><button id="btn-lobby">Return To Lobby</button></div></div>

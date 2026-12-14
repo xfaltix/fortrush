@@ -1,0 +1,236 @@
+// Inventory screen (Tab) – Fortnite "Save the World" style:
+// left: item info card (rarity header, power/level row, DPS, stat table)
+// right: "Traps & Resources", "Ammo", "Equipment" panels with item tiles
+// bottom: [Z] Split  [X] Drop  [ESC] Back
+import { ICON } from './icons.js';
+import { RARITY, WEAPONS, CONSUMABLES, AMMO, MAT_HP, MAT_BUILD_TIME } from './config.js';
+import { unlock, tryLock } from './input.js';
+import * as SFX from './audio.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const LABEL = ['#d3d9e0', '#9cff6a', '#47dcff', '#e79bff', '#ffc863']; // rarity word colour in the card header
+const MAT_NAME = { wood: 'Wood', stone: 'Stone', metal: 'Metal' };
+const MAT_ICON = { wood: ICON.wood, stone: ICON.stone, metal: ICON.metal };
+
+// ---- small inline icons ----
+const bullet = (x, y, w, h, rot = 0, fill = 'currentColor') =>
+  `<g transform="translate(${x} ${y}) rotate(${rot} ${w / 2} ${h})"><path d="M0 ${h * 0.3}Q0 0 ${w / 2} 0Q${w} 0 ${w} ${h * 0.3}V${h}H0Z" fill="${fill}"/><rect y="${h * 0.78}" width="${w}" height="${h * 0.07}" fill="rgba(0,0,0,.28)"/></g>`;
+const AMMO_ICON = {
+  light: `<svg viewBox="0 0 32 32" style="color:#eef2f8">${[-38, -14, 10, 34].map((r, i) => bullet(13 + (i - 1.5) * 0.5, 4 + Math.abs(i - 1.5) * 1.5, 5, 17, r)).join('')}</svg>`,
+  medium: `<svg viewBox="0 0 32 32" style="color:#eef2f8">${bullet(6, 8, 6, 20)}${bullet(13, 4, 6, 24)}${bullet(20, 8, 6, 20)}</svg>`,
+  heavy: `<svg viewBox="0 0 32 32" style="color:#eef2f8">${bullet(7, 3, 8, 25)}${bullet(17, 7, 8, 21)}</svg>`,
+  shells: `<svg viewBox="0 0 32 32"><g><rect x="6" y="6" width="9" height="21" rx="1.5" fill="#d8453a"/><rect x="6" y="21" width="9" height="6" fill="#d9b85a"/><rect x="17" y="6" width="9" height="21" rx="1.5" fill="#d8453a"/><rect x="17" y="21" width="9" height="6" fill="#d9b85a"/></g></svg>`,
+};
+const GUN_ICON = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M2 12.5 3.5 10H12l2-2h5l1 2h2v3.2h-6.2l-1.1 3.8h-3.2l-.5-3.8H7l-.7 4.5H3.5z"/></svg>';
+const MELEE_ICON = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 20 14 10l1.4 1.4-10 10zM10 4c4 0 8 2 10 6-3-2-6-2.6-8-2.4z"/></svg>';
+const POTION_ICON = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 2h6v3l-1 1v3.3l4.6 7.7A2.4 2.4 0 0 1 16.5 21h-9a2.4 2.4 0 0 1-2.1-4L10 9.3V6L9 5z"/></svg>';
+const DPS_ICON = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 8h3.5v12H4zM10.2 4h3.5v16h-3.5zM16.5 8H20v12h-3.5z"/></svg>';
+
+const fix = (n, d = 1) => Number(n).toFixed(d);
+const stars = (r) => '★'.repeat(r + 1);
+
+/** Describe the focused inventory entry for the info card (pure function, no DOM). */
+export function describe(k, inv) {
+  const [t, a] = String(k).split(':');
+  if (t === 'pick') {
+    const W = WEAPONS.pickaxe;
+    return {
+      rarity: 0, kind: 'Melee Weapon', name: W.name, sub: 'Melee | Pickaxe', subIcon: MELEE_ICON, stars: 1, level: 1, power: 0,
+      dps: W.dmg[0] * W.rof,
+      rows: [['Damage', fix(W.dmg[0])], ['Structure Damage', fix(W.bdmg)], ['Swing Rate', fix(W.rof, 2)], ['Range', `${W.range} m`], ['Durability', '∞']],
+    };
+  }
+  if (t === 'slot') {
+    const s = inv.slots[+a];
+    if (!s) return null;
+    if (s.kind === 'weapon') {
+      const W = WEAPONS[s.type], dmg = W.dmg[s.rarity], dps = dmg * W.rof;
+      const rows = [
+        ['Damage', fix(dmg)], ['Critical Hit Chance', '0%'], ['Critical Hit Damage', `${Math.round((W.head - 1) * 100)}%`],
+        ['Fire Rate', fix(W.rof, 2)], ['Magazine Size', W.mag], ['Range', `${W.range} m`], ['Durability', '∞'],
+        ['Reload Time', fix(W.reload[s.rarity], 1)], ['Ammo Cost', 1], ['Impact', fix(dmg * 1.45)],
+      ];
+      if (W.pellets) rows.splice(4, 0, ['Pellets', W.pellets]);
+      return { rarity: s.rarity, kind: 'Ranged Weapon', name: W.name, sub: `Ranged | ${W.type}`, subIcon: GUN_ICON, stars: s.rarity + 1, level: 10 + s.rarity * 10, power: Math.round(dps / 5), dps, rows, mag: s.mag };
+    }
+    const C = CONSUMABLES[s.type];
+    return {
+      rarity: C.rarity, kind: 'Consumable', name: C.name, sub: `Consumable | ${C.kind === 'heal' ? 'Healing' : 'Shield'}`, subIcon: POTION_ICON, stars: C.rarity + 1,
+      rows: [
+        [C.kind === 'heal' ? 'Restores Health' : 'Restores Shield', C.heal || C.shield], [C.kind === 'heal' ? 'Max Health' : 'Max Shield', C.max],
+        ['Use Time', `${fix(C.time, 1)} s`], ['Stack Size', C.stack], ['Quantity', s.qty],
+      ],
+    };
+  }
+  if (t === 'ammo') {
+    const users = Object.values(WEAPONS).filter((w) => w.ammo === a).map((w) => w.name);
+    return {
+      rarity: 0, kind: 'Ammo', name: AMMO[a].name, sub: 'Ammo | Ranged', subIcon: GUN_ICON,
+      rows: [['Quantity', inv.ammo[a]], ['Max Stack', 999], ['Used By', users.join(', ') || '—']],
+    };
+  }
+  if (t === 'mat') {
+    return {
+      rarity: 0, kind: 'Resource', name: MAT_NAME[a], sub: 'Resource | Building', subIcon: MAT_ICON[a],
+      rows: [['Quantity', inv.mats[a]], ['Max Stack', 999], ['Piece Health', MAT_HP[a]], ['Build Time', `${fix(MAT_BUILD_TIME[a], 2)} s`]],
+    };
+  }
+  return null;
+}
+
+export function cardHtml(d) {
+  if (!d) return '';
+  const R = RARITY[d.rarity];
+  const hasPower = d.power !== undefined;
+  return `<div class="ic-head" style="--c:${R.color};--d:${R.dark}">
+    <div class="ic-sub"><b style="color:${LABEL[d.rarity]}">${R.name}</b> | ${esc(d.kind)}</div>
+    <div class="ic-name">${esc(d.name.toUpperCase())}</div>
+    <div class="ic-type"><i>${d.subIcon || ''}</i>${esc(d.sub)}</div>
+  </div>
+  ${d.stars ? `<div class="ic-power" style="--d:${R.dark}"><span class="bolt">${ICON.bolt}<b>${hasPower ? d.power : 0}</b></span><span class="ic-stars">${stars(d.stars - 1)}</span><span class="ic-lv">${d.level ? 'LV ' + d.level : ''}</span></div>` : ''}
+  ${d.dps !== undefined ? `<div class="ic-dps"><i>${DPS_ICON}</i><span>DPS</span><b>${fix(d.dps)}</b></div>` : ''}
+  <div class="ic-rows">${d.rows.map(([l, v]) => `<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
+}
+
+export class InventoryUI {
+  constructor(hud) {
+    this.hud = hud;
+    this.el = $('#inventory', hud.el);
+    this.open = false;
+    this.focus = 'pick';
+    this.key = '';
+    this.el.innerHTML = `
+      <div class="inv-card" id="inv-card"></div>
+      <div class="inv-right">
+        <section class="inv-panel res"><header><span>Traps &amp; Resources</span></header><div class="inv-grid" id="inv-res"></div></section>
+        <section class="inv-panel ammo"><header><span>Ammo</span></header><div class="inv-grid" id="inv-ammo"></div></section>
+        <section class="inv-panel eq"><header><span>Equipment</span></header><div class="inv-grid" id="inv-eq"></div></section>
+      </div>
+      <div class="inv-bar">
+        <button class="inv-btn" id="inv-split"><kbd>Z</kbd>Split</button>
+        <button class="inv-btn" id="inv-drop"><kbd>X</kbd>Drop</button>
+        <button class="inv-btn" id="inv-back"><kbd>ESC</kbd>Back</button>
+      </div>`;
+    this.card = $('#inv-card', this.el);
+    this.grids = { res: $('#inv-res', this.el), ammo: $('#inv-ammo', this.el), eq: $('#inv-eq', this.el) };
+    const tileOf = (e) => { const t = e.target.closest && e.target.closest('.inv-tile'); return t && !t.classList.contains('empty') ? t : null; };
+    this.el.addEventListener('mouseover', (e) => { const t = tileOf(e); if (t) this.setFocus(t.dataset.k, true); });
+    this.el.addEventListener('click', (e) => { const t = tileOf(e); if (t) this.setFocus(t.dataset.k, false); });
+    this.el.addEventListener('dblclick', (e) => { const t = tileOf(e); if (t) this.equip(t.dataset.k); });
+    this.el.addEventListener('contextmenu', (e) => { e.preventDefault(); const t = tileOf(e); if (t) this.equip(t.dataset.k); });
+    $('#inv-split', this.el).onclick = () => this.drop(true);
+    $('#inv-drop', this.el).onclick = () => this.drop(false);
+    $('#inv-back', this.el).onclick = () => this.close();
+    window.addEventListener('keydown', (e) => {
+      if (!this.open || e.repeat) return;
+      if (e.code === 'KeyZ') this.drop(true);
+      else if (e.code === 'KeyX') this.drop(false);
+      else if (e.code === 'Enter' || e.code === 'NumpadEnter') this.equip(this.focus);
+    });
+  }
+
+  toggle() { if (this.open) this.close(); else this.show(); }
+
+  show() {
+    const m = this.hud.m;
+    if (!m || this.open || !m.local || !m.local.alive || m.over || m.result || m.paused) return;
+    m.invOpen = true;
+    if (m.mapOpen) { m.mapOpen = false; this.hud.setMap(false); }
+    if (m.wheel) { m.wheel = null; this.hud.emoteWheel(false); }
+    m.reloading = null; m.using = null; m.aiming = false;
+    this.open = true;
+    const s = m.inv.sel;
+    this.focus = s >= 0 && m.inv.slots[s] ? 'slot:' + s : 'pick';
+    unlock(); // free the mouse for the menu
+    this.el.classList.add('on');
+    this.update(m, true);
+    SFX.sfxConfirm();
+  }
+
+  /** Close with sound and re-capture the mouse. */
+  close() {
+    if (!this.open) return;
+    this.hide();
+    tryLock();
+    SFX.sfxClick();
+  }
+
+  /** Close silently without touching the pointer lock (match end, pause menu, death). */
+  hide() {
+    this.open = false;
+    this.el.classList.remove('on');
+    const m = this.hud.m;
+    if (m) m.invOpen = false;
+  }
+
+  setFocus(k, hover) {
+    if (k === this.focus) return;
+    this.focus = k;
+    if (hover) SFX.sfxHover(); else SFX.sfxClick();
+    if (this.hud.m) this.applyFocus(this.hud.m);
+  }
+
+  equip(k) {
+    const m = this.hud.m;
+    if (!m || !this.open) return;
+    const [t, a] = String(k).split(':');
+    if (t === 'pick') m.selectSlot(-1);
+    else if (t === 'slot' && m.inv.slots[+a]) m.selectSlot(+a);
+    else return;
+    this.update(m, true);
+  }
+
+  drop(half) {
+    const m = this.hud.m;
+    if (!m || !this.open) return;
+    const label = m.dropFromInventory(this.focus, half);
+    if (label) { SFX.sfxDrop(); this.update(m, true); } else SFX.sfxHover();
+  }
+
+  update(m, force) {
+    if (!this.open) return;
+    if (!m.local || !m.local.alive || m.over || m.result || m.paused) { this.hide(); return; }
+    const inv = m.inv;
+    const key = JSON.stringify([inv.slots.map((s) => s && [s.type, s.rarity, s.qty, s.mag]), inv.sel, m.buildMode, inv.ammo, inv.mats]);
+    if (key === this.key && !force) return;
+    this.key = key;
+    this.renderTiles(m);
+    this.applyFocus(m);
+  }
+
+  tile(k, o = {}) {
+    const R = RARITY[o.rarity || 0];
+    const cls = ['inv-tile', o.empty ? 'empty' : '', o.equipped ? 'equipped' : ''].filter(Boolean).join(' ');
+    return `<div class="${cls}" data-k="${k}" style="--c:${R.color};--d:${R.dark}">${o.img || ''}${o.stars ? `<span class="t-stars">${stars(o.stars - 1)}</span>` : ''}${o.count != null ? `<span class="cnt">${o.count}${o.mini ? `<i>${o.mini}</i>` : ''}</span>` : ''}</div>`;
+  }
+
+  renderTiles(m) {
+    const inv = m.inv;
+    let eq = this.tile('pick', { img: `<div class="pk">${ICON.pickaxeKey}</div>`, stars: 1, equipped: inv.sel === -1 && !m.buildMode });
+    for (let i = 0; i < inv.slots.length; i++) {
+      const s = inv.slots[i];
+      if (!s) { eq += this.tile('slot:' + i, { empty: true }); continue; }
+      const img = `<img src="${this.hud.iconFor(s)}" alt="">`;
+      if (s.kind === 'weapon') eq += this.tile('slot:' + i, { img, rarity: s.rarity, stars: s.rarity + 1, count: inv.ammo[WEAPONS[s.type].ammo], mini: AMMO_ICON[WEAPONS[s.type].ammo], equipped: inv.sel === i && !m.buildMode });
+      else eq += this.tile('slot:' + i, { img, rarity: s.rarity, stars: s.rarity + 1, count: s.qty, equipped: inv.sel === i && !m.buildMode });
+    }
+    this.grids.eq.innerHTML = eq;
+    const res = ['wood', 'stone', 'metal'].filter((t) => inv.mats[t] > 0).map((t) => this.tile('mat:' + t, { img: `<div class="mi">${MAT_ICON[t]}</div>`, count: inv.mats[t] })).join('');
+    this.grids.res.innerHTML = res || '<div class="inv-none">No resources</div>';
+    const am = Object.keys(inv.ammo).filter((t) => inv.ammo[t] > 0).map((t) => this.tile('ammo:' + t, { img: `<div class="mi">${AMMO_ICON[t]}</div>`, count: inv.ammo[t] })).join('');
+    this.grids.ammo.innerHTML = am || '<div class="inv-none">No ammo</div>';
+  }
+
+  applyFocus(m) {
+    let t = this.el.querySelector(`.inv-tile[data-k="${this.focus}"]:not(.empty)`);
+    if (!t) { // focused entry is gone (dropped) → fall back to the equipped one
+      const s = m.inv.sel;
+      this.focus = s >= 0 && m.inv.slots[s] ? 'slot:' + s : 'pick';
+      t = this.el.querySelector(`.inv-tile[data-k="${this.focus}"]`);
+    }
+    this.el.querySelectorAll('.inv-tile.focus').forEach((e) => e.classList.remove('focus'));
+    if (t) t.classList.add('focus');
+    this.card.innerHTML = cardHtml(describe(this.focus, m.inv));
+  }
+}

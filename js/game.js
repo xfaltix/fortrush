@@ -87,6 +87,7 @@ export class Match {
     this.fireCd = 0; this.reloading = null; this.using = null; this.chestOpen = null;
     this.aiming = false;
     this.mapOpen = false;
+    this.invOpen = false;
     this.paused = false;
     this.stats = { damage: 0, kills: 0, built: 0, mats: 0 };
     this.lastNet = 0; this.lastBotNet = 0;
@@ -810,6 +811,37 @@ export class Match {
     SFX.sfxPickup();
   }
   takeItem(it) { this.removeItem(it.id); send('take', it.id); }
+  /** Inventory screen: drop (or split in half) the entry 'slot:i' | 'ammo:type' | 'mat:type'. Returns a label or null. */
+  dropFromInventory(k, half = false) {
+    const inv = this.inv, l = this.local;
+    if (!l || !l.alive || this.over) return null;
+    const [t, a] = String(k).split(':');
+    let item = null, label = '';
+    if (t === 'slot') {
+      const i = +a, s = inv.slots[i];
+      if (!s) return null;
+      if (half) {
+        if (s.kind !== 'consumable' || s.qty < 2) return null;
+        const q = Math.floor(s.qty / 2); s.qty -= q;
+        item = { kind: s.kind, type: s.type, rarity: s.rarity, qty: q, mag: 0 };
+      } else {
+        item = { kind: s.kind, type: s.type, rarity: s.rarity, qty: s.qty, mag: s.mag };
+        inv.slots[i] = null;
+        if (inv.sel === i) { this.reloading = null; this.using = null; this.selectSlot(-1); }
+      }
+      label = s.kind === 'weapon' ? WEAPONS[s.type].name : CONSUMABLES[s.type].name;
+    } else if (t === 'ammo' || t === 'mat') {
+      const pool = t === 'ammo' ? inv.ammo : inv.mats;
+      const n = pool[a] | 0, q = half ? Math.floor(n / 2) : n;
+      if (q <= 0) return null;
+      pool[a] -= q;
+      item = { kind: t, type: a, rarity: 0, qty: q, mag: 0 };
+      label = t === 'mat' ? a : a + ' ammo';
+    } else return null;
+    const p = this.scatterPos(l.pos, Math.random() * 6, 6);
+    this.dropItems([{ id: `x${this.selfId}_${Date.now()}_${Math.floor(Math.random() * 1e4)}`, ...item, ...p }]);
+    return label;
+  }
 
   // ---------------- local player update ----------------
   updateLocal(dt) {
@@ -821,7 +853,7 @@ export class Match {
     if (!l.alive) { if (this.emote) this.stopEmote(); return; }
     // camera look
     const sens = 0.0022 * settings.sens * (this.aiming ? (this.curItem() && WEAPONS[this.curItem().type]?.scope ? 0.55 : 1) * settings.adsSens : 1);
-    if (!this.mapOpen && !this.paused && !this.wheel) {
+    if (!this.mapOpen && !this.paused && !this.invOpen && !this.wheel) {
       const [ex, ey] = this.editing ? [0, 0] : edgeTurn(dt);
       this.camYaw -= (input.dx + ex) * sens;
       this.camPitch = clamp(this.camPitch - (input.dy + ey) * sens * (settings.invertY ? -1 : 1), -1.35, 1.25);
@@ -832,7 +864,7 @@ export class Match {
     const sy = Math.sin(this.camYaw), cy = Math.cos(this.camYaw);
     let wx = -sy * fwd + cy * str, wz = -cy * fwd - sy * str;
     const wl = Math.hypot(wx, wz); if (wl > 1) { wx /= wl; wz /= wl; }
-    if (this.mapOpen || this.paused) { wx = wz = 0; }
+    if (this.mapOpen || this.paused || this.invOpen) { wx = wz = 0; }
 
     if (l.phase === 'bus') {
       this.busPos(mt, l.pos);
@@ -844,18 +876,18 @@ export class Match {
     if (l.mantleCd > 0) l.mantleCd -= dt;
     if (this.slideCd > 0) this.slideCd -= dt;
     if (l.phase !== 'ground') l.slide = null;
-    if (P.has(KB.crouch) && !this.paused && l.phase === 'ground' && l.onGround && !l.slide && !l.mantle && !(this.slideCd > 0) && Math.hypot(l.vel.x, l.vel.z) > 5.6 && fwd > 0) this.startSlide(l);
+    if (P.has(KB.crouch) && !this.paused && !this.invOpen && l.phase === 'ground' && l.onGround && !l.slide && !l.mantle && !(this.slideCd > 0) && Math.hypot(l.vel.x, l.vel.z) > 5.6 && fwd > 0) this.startSlide(l);
     if (l.slide && (!K.has(KB.crouch) || l.slide.sp < 4.2)) { l.slide = null; this.slideCd = 0.3; }
     l.crouch = (K.has(KB.crouch) || !!l.slide) && l.phase === 'ground';
-    this.moveEnt(l, wx, wz, K.has(KB.jump) && !this.paused, dt);
+    this.moveEnt(l, wx, wz, K.has(KB.jump) && !this.paused && !this.invOpen, dt);
     // mantle: grab ledges when jumping/falling into them while moving forward
-    if (l.phase === 'ground' && !l.onGround && !l.mantle && fwd > 0 && !this.paused && l.vel.y < 7 && !(l.mantleCd > 0)) this.tryMantle(l, -sy, -cy);
+    if (l.phase === 'ground' && !l.onGround && !l.mantle && fwd > 0 && !this.paused && !this.invOpen && l.vel.y < 7 && !(l.mantleCd > 0)) this.tryMantle(l, -sy, -cy);
     if (l.phase !== 'ground') { SFX.setWind(clamp(l.speed / 30 + (l.phase === 'sky' ? 0.6 : 0.3), 0, 1)); return; }
     SFX.setWind(0);
     // footsteps
     if (l.onGround && l.speed > 2 && !l.slide && !l.mantle) { this.stepT -= dt * l.speed / 7; if (this.stepT <= 0) { this.stepT = 0.36; SFX.sfxStep(this.surfaceOf(l), null, l.crouch ? 0.5 : 1); } }
 
-    if (this.paused || this.mapOpen) { if (this.wheel) { this.wheel = null; this.hud.emoteWheel(false); } return; }
+    if (this.paused || this.mapOpen || this.invOpen) { if (this.wheel) { this.wheel = null; this.hud.emoteWheel(false); } return; }
     const keysSlots = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
     // emote wheel: hold the emote key, flick the mouse toward an emote and release (or tap + click / 1-6)
     if (P.has(KB.emote) && !this.wheel && l.onGround) { this.wheel = { x: 0, y: 0, sel: -1, t: 0, sticky: false }; this.hud.emoteWheel(true, -1); SFX.sfxClick(); }
@@ -893,7 +925,6 @@ export class Match {
       this.selectSlot(order[idx]);
     }
     const bkeys = { [KB.wall]: 'wall', [KB.floor]: 'floor', [KB.stair]: 'stair', [KB.cone]: 'cone' };
-    if (!bkeys.Tab) bkeys.Tab = 'cone';
     for (const [k, t] of Object.entries(bkeys)) if (P.has(k)) {
       if (this.editing) this.endEdit(true);
       if (this.buildMode && this.buildType === t && k === KB.wall) { this.buildMode = false; }

@@ -51,7 +51,8 @@ function tone(freq, vol, dec, type = 'sine', delay = 0, slide = 0) {
 // ---------------------------------------------------------------------------
 // Sample-based, positional sound engine
 // Real recordings (CC0): Free Firearm Sound Library, Kenney Impact/RPG/Interface
-// Sounds, OpenGameArt "Gun reload sounds". See assets/sfx/CREDITS.md.
+// Sounds, OpenGameArt "Gun reload sounds". Eigene Synth-Sounds (UI, Pickup, Chest, Hitmarker,
+// Shield, Elim, Heal, Victory, Lobby-Musik): tools/synth_sounds.py. See assets/CREDITS.md.
 // ---------------------------------------------------------------------------
 const SAMPLE_LIST = {
   ar: 1, scar: 1, smg: 1, pistol: 1, pump: 1, sniper: 1,
@@ -62,6 +63,7 @@ const SAMPLE_LIST = {
   axe_wood: 3, axe_stone: 3, axe_metal: 3,
   hurt: 3, bullet_soft: 3, swing: 2, pickup: 2,
   shield_break: 1, equip: 1, chest_open: 1, ui_click: 1, ui_hover: 1, ui_confirm: 1, hitmarker: 1, headshot: 1,
+  build_snap: 1, elim: 1, heal: 1, bus_horn: 1, victory: 1, lobby_music: 1,
 };
 const buffers = {};
 let reverbIn = null, samplesLoading = false;
@@ -194,15 +196,18 @@ export function sfxCrit() { if (!play('headshot', { vol: 0.35, rate: 1.6 })) { t
 /** Building placed. mat = 'wood' | 'stone' | 'metal'. */
 export function sfxBuild(mat = 'wood', pos = null) {
   if (!play('build_' + (mat || 'wood'), { pos, vol: 0.7, max: 70, ref: 4, verb: 0.2 })) { noiseHit(0.35, 400, 0.15, 'lowpass'); tone(180, 0.2, 0.1, 'triangle', 0, 0.7); }
+  play('build_snap', { pos, vol: 0.45, max: 60, ref: 4, verb: 0.15 }); // Fortnite-typischer Whoosh + Pop obendrauf
 }
 export function sfxPickup() { if (!play('pickup', { vol: 0.7 })) { tone(660, 0.18, 0.08, 'triangle'); tone(990, 0.15, 0.1, 'triangle', 0.05); } else play('equip', { vol: 0.25, delay: 0.05 }); }
 export function sfxHitmarker(head) { if (!play(head ? 'headshot' : 'hitmarker', { vol: head ? 0.35 : 0.45, rate: head ? 1.6 : 1.3 })) tone(head ? 2200 : 1500, 0.15, 0.05, 'square'); }
 export function sfxHurt() { if (!play('hurt', { vol: 0.7 })) { noiseHit(0.4, 300, 0.2); tone(110, 0.3, 0.2, 'sine', 0, 0.6); } }
 export function sfxShieldBreak() { if (!play('shield_break', { vol: 0.6, rate: 1.2 })) { tone(1200, 0.25, 0.3, 'sawtooth', 0, 0.3); noiseHit(0.3, 4000, 0.3, 'highpass'); } }
 export function sfxClick() { if (!play('ui_click', { vol: 0.5, jitter: false })) tone(880, 0.1, 0.04, 'square'); }
+export function sfxConfirm() { if (!play('ui_confirm', { vol: 0.55, jitter: false })) tone(990, 0.1, 0.08, 'triangle'); }
+export function sfxDrop() { if (!play('equip', { vol: 0.6, rate: 0.75, jitter: false })) noiseHit(0.2, 500, 0.1, 'lowpass'); }
 export function sfxHover() { if (!play('ui_hover', { vol: 0.25, jitter: false })) tone(1320, 0.04, 0.03, 'sine'); }
-export function sfxChestOpen(pos = null) { play('chest_open', { pos, vol: 0.8, max: 40 }); for (let i = 0; i < 5; i++) tone(660 * Math.pow(1.26, i), 0.12, 0.25, 'triangle', i * 0.06); }
-export function sfxElim() { tone(330, 0.3, 0.3, 'square', 0, 2); tone(660, 0.2, 0.25, 'square', 0.1, 2); }
+export function sfxChestOpen(pos = null) { if (!play('chest_open', { pos, vol: 1, max: 45, ref: 5, verb: 0.1, jitter: false })) for (let i = 0; i < 5; i++) tone(660 * Math.pow(1.26, i), 0.12, 0.25, 'triangle', i * 0.06); }
+export function sfxElim() { if (!play('elim', { vol: 0.9, jitter: false })) { tone(330, 0.3, 0.3, 'square', 0, 2); tone(660, 0.2, 0.25, 'square', 0.1, 2); } }
 /** Footstep. surface: 'grass' | 'wood' | 'stone'. pos for other players (Fortnite: ~35 m audible). */
 export function sfxStep(surface = 'grass', pos = null, vol = 1) {
   if (!play('step_' + surface, { pos, vol: (pos ? 0.9 : 0.32) * vol, max: 38, ref: 2.5, air: 60 })) if (!pos) noiseHit(0.05, 700, 0.05, 'bandpass', 1);
@@ -216,18 +221,42 @@ export function sfxReload(type = 'ar') {
   const n = type === 'pump' ? 'pump_cock' : type === 'pistol' || type === 'smg' ? 'reload_pistol' : 'reload_ar';
   if (!play(n, { vol: 0.55, jitter: false })) { tone(400, 0.1, 0.05, 'square'); tone(300, 0.1, 0.05, 'square', 0.25); tone(500, 0.1, 0.05, 'square', 0.6); }
 }
-export function sfxHeal() { tone(520, 0.12, 0.3, 'sine', 0, 1.5); }
+export function sfxHeal() { if (!play('heal', { vol: 0.8, jitter: false })) tone(520, 0.12, 0.3, 'sine', 0, 1.5); }
 export function sfxVictory() {
+  if (play('victory', { vol: 1, jitter: false })) return;
   const notes = [523, 659, 784, 1047, 784, 1047, 1319];
   notes.forEach((n, i) => { tone(n, 0.25, 0.4, 'triangle', i * 0.14); tone(n / 2, 0.15, 0.4, 'sine', i * 0.14); });
 }
-export function sfxBusHorn() { tone(330, 0.25, 0.5, 'sawtooth'); tone(415, 0.25, 0.5, 'sawtooth'); }
+export function sfxBusHorn() { if (!play('bus_horn', { vol: 0.9, jitter: false })) { tone(330, 0.25, 0.5, 'sawtooth'); tone(415, 0.25, 0.5, 'sawtooth'); } }
 export function setWind(v) { if (windGain) windGain.gain.setTargetAtTime(v * 0.35, ctx.currentTime, 0.2); }
 export function setStorm(v) { if (stormGain) stormGain.gain.setTargetAtTime(v * 0.6, ctx.currentTime, 0.3); }
 export function setChest(v) { if (chestGain) chestGain.gain.setTargetAtTime(v, ctx.currentTime, 0.2); }
 
-// Lobby music: gentle synth chord loop
+// Lobby music: 38-s-Loop (assets/sfx/lobby_music.mp3, eigene Komposition, siehe tools/synth_sounds.py).
+// Fallback: einfacher Synth-Akkord-Loop, falls die Datei nicht geladen werden kann.
+let lobbySrc = null, lobbyGain = null, lobbyWait = null;
+function startSampleMusic() {
+  const buf = pick('lobby_music');
+  if (!buf || !ctx) return false;
+  lobbySrc = ctx.createBufferSource(); lobbySrc.buffer = buf; lobbySrc.loop = true;
+  lobbyGain = ctx.createGain();
+  lobbyGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+  lobbyGain.gain.linearRampToValueAtTime(2.8, ctx.currentTime + 2.5); // musicBus ist auf 0.35 skaliert → 2.8 ≈ Lautstärke 1:1
+  lobbySrc.connect(lobbyGain).connect(musicBus);
+  lobbySrc.start();
+  return true;
+}
 export function startLobbyMusic() {
+  if (!ctx || musicTimer || lobbySrc || lobbyWait) return;
+  if (startSampleMusic()) return;
+  let tries = 0; // Samples laden asynchron → kurz warten, dann Fallback
+  lobbyWait = setInterval(() => {
+    tries++;
+    if (startSampleMusic()) { clearInterval(lobbyWait); lobbyWait = null; }
+    else if (tries > 25) { clearInterval(lobbyWait); lobbyWait = null; startProcMusic(); }
+  }, 200);
+}
+function startProcMusic() {
   if (!ctx || musicTimer) return;
   const chords = [[261.6, 329.6, 392], [220, 261.6, 329.6], [174.6, 220, 261.6], [196, 246.9, 293.7]];
   let i = 0;
@@ -249,7 +278,16 @@ export function startLobbyMusic() {
   play();
   musicTimer = setInterval(play, 2000);
 }
-export function stopLobbyMusic() { if (musicTimer) { clearInterval(musicTimer); musicTimer = null; } }
+export function stopLobbyMusic() {
+  if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+  if (lobbyWait) { clearInterval(lobbyWait); lobbyWait = null; }
+  if (lobbySrc && ctx) {
+    const s = lobbySrc, g = lobbyGain; lobbySrc = lobbyGain = null;
+    const t = ctx.currentTime;
+    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0.0001, t + 0.6);
+    s.stop(t + 0.7);
+  }
+}
 
 // Emote music: short procedural groove per emote (kick, hat, bass + lead), loops while dancing
 let emoteTimer = null;
