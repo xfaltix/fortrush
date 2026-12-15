@@ -448,10 +448,13 @@ const TEMPLATE = `
 </div>
 <div id="bigmap"><div class="bm-wrap"><div class="bm-cols">${cols.map((c) => `<span>${c}</span>`).join('')}</div><div class="bm-rows">${cols.map((_, i) => `<span>${i + 1}</span>`).join('')}</div><canvas width="760" height="760"></canvas></div><div class="bm-help"><kbd>M</kbd> Close map</div></div>
 <div id="inventory" class="overlay"></div>
-<div id="pause" class="overlay"><div class="pm"><h2>GAME MENU</h2><button id="pm-resume">Resume</button>
+<div id="pause" class="overlay"><div class="pm"><div class="pm-top"><h2>GAME MENU</h2></div>
+  <div class="pm-body"><button id="pm-resume">Resume</button>
   <button id="pm-settings">Settings</button>
-  <div class="keys"><b>Controls</b><span>WASD move · Space jump · Shift crouch · LMB fire · RMB aim · R reload · E interact</span><span>1–5 slots · F pickaxe · Q wall · X floor · C stairs · V cone · Tab inventory · RMB in build mode = material · G edit · B emote · M map (rebind in Settings)</span></div>
-  <button id="pm-lobby" class="danger">Return to Lobby</button></div></div>
+  <h3 class="pm-h">Controls</h3>
+  <div class="pm-keys"><div><kbd>WASD</kbd><span>Move</span></div><div><kbd>Space</kbd><span>Jump</span></div><div><kbd>Shift</kbd><span>Crouch</span></div><div><kbd>LMB</kbd><span>Fire</span></div><div><kbd>RMB</kbd><span>Aim</span></div><div><kbd>R</kbd><span>Reload</span></div><div><kbd>E</kbd><span>Interact</span></div><div><kbd>1–5</kbd><span>Slots</span></div><div><kbd>F</kbd><span>Pickaxe</span></div><div><kbd>Q</kbd><span>Wall</span></div><div><kbd>X</kbd><span>Floor</span></div><div><kbd>C</kbd><span>Stairs</span></div><div><kbd>V</kbd><span>Cone</span></div><div><kbd>Tab</kbd><span>Inventory</span></div><div><kbd>G</kbd><span>Edit</span></div><div><kbd>B</kbd><span>Emote</span></div><div><kbd>M</kbd><span>Map</span></div></div>
+  <p class="pm-note">RMB in build mode = material · rebind in Settings</p></div>
+  <div class="pm-bottom"><button id="pm-lobby" class="danger">Return to Lobby</button></div></div></div>
 <div id="victory" class="overlay"><div class="vbanner"><span class="v1">#1</span><span class="vtxt">Victory Royale!</span></div>
   <div class="bottombar"><span class="vk">Eliminations: <b id="v-kills">0</b></span><button><kbd>M</kbd> View Match Stats</button><button>Report Player</button><button id="btn-lobby">Return To Lobby</button></div></div>
 <div id="death" class="overlay"><div class="dcard"><div class="dplace" id="d-place">#2</div><div class="dtitle">YOU PLACED</div><div class="dby" id="d-by"></div>
