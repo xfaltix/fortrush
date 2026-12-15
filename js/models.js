@@ -22,11 +22,54 @@ function cyl(r, h, color, x, y, z, parent, rotX = Math.PI / 2) {
   return m;
 }
 
+const FMat = new Map();
+function F(color) {
+  if (!FMat.has(color)) FMat.set(color, new THREE.MeshLambertMaterial({ color, flatShading: true }));
+  return FMat.get(color);
+}
+function put(geo, color, parent, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, F(color));
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  parent.add(m);
+  return m;
+}
+function pr(pts, w, color, parent, x = 0, hole) {
+  const s = new THREE.Shape();
+  pts.forEach(([z, y], i) => (i ? s.lineTo(z, y) : s.moveTo(z, y)));
+  if (hole) {
+    const h = new THREE.Path();
+    hole.forEach(([z, y], i) => (i ? h.lineTo(z, y) : h.moveTo(z, y)));
+    s.holes.push(h);
+  }
+  const geo = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false });
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(w / 2, 0, 0);
+  return put(geo, color, parent, x, 0, 0);
+}
+function tb(rb, rf, len, color, parent, z, y, x = 0, sides = 8) {
+  const geo = new THREE.CylinderGeometry(rb, rf, len, sides);
+  geo.rotateX(Math.PI / 2);
+  return put(geo, color, parent, x, y, z);
+}
+function rd(z1, y1, z2, y2, r, color, parent, x = 0, sides = 6) {
+  const len = Math.hypot(z2 - z1, y2 - y1);
+  const m = put(new THREE.CylinderGeometry(r, r, len, sides), color, parent, x, (y1 + y2) / 2, (z1 + z2) / 2);
+  m.rotation.x = Math.atan2(z2 - z1, y2 - y1);
+  return m;
+}
+function bx(w, h, d, color, parent, x, y, z, rx = 0) {
+  const m = put(new THREE.BoxGeometry(w, h, d), color, parent, x, y, z);
+  m.rotation.x = rx;
+  return m;
+}
+
 // Weapon models: barrel points to -z, origin = grip
 export function makeWeaponModel(type, rarity = 0) {
   const g = new THREE.Group();
   const rc = new THREE.Color(RARITY[rarity]?.color || '#888').getHex();
   const dark = 0x2a2c30, mid = 0x4a4e55, light = 0x9aa0a8;
+  const G1 = 0x7c838c, G2 = 0x555a62, G3 = 0xa9aeb4, RED = 0xb23c28, CREAM = 0xe6dfc4, WOOD = 0x6a4424, TAN = 0x9a8a62;
   if (type === 'pickaxe') {
     cyl(0.035, 0.9, 0x7a5a3a, 0, 0.35, 0, g, 0);
     const head = box(0.08, 0.08, 0.7, light, 0, 0.78, 0, g);
@@ -34,30 +77,76 @@ export function makeWeaponModel(type, rarity = 0) {
     box(0.1, 0.1, 0.12, 0x8a62d0, 0, 0.78, 0, g);
     return g;
   }
-  if (type === 'ar' || type === 'scar') {
-    box(0.08, 0.12, 0.75, type === 'scar' ? 0x8a7a5a : dark, 0, 0.05, -0.25, g);
-    box(0.06, 0.18, 0.08, dark, 0, -0.07, -0.05, g);
-    box(0.05, 0.16, 0.07, mid, 0, -0.08, -0.28, g).rotation.x = 0.3;
-    box(0.07, 0.11, 0.28, type === 'scar' ? 0x8a7a5a : mid, 0, 0.03, 0.22, g);
-    cyl(0.018, 0.3, dark, 0, 0.06, -0.75, g);
-    box(0.04, 0.05, 0.16, rc, 0, 0.14, -0.2, g);
-    box(0.085, 0.03, 0.3, rc, 0, 0.0, -0.35, g);
+  if (type === 'ar') {
+    pr([[0.13, 0.0], [0.13, 0.11], [0.02, 0.14], [-0.22, 0.13], [-0.22, 0.0], [-0.03, -0.03]], 0.07, G1, g);
+    pr([[0.11, 0.11], [0.09, 0.16], [-0.2, 0.16], [-0.22, 0.12]], 0.05, G2, g);
+    bx(0.03, 0.04, 0.03, dark, g, 0, 0.19, 0.1);
+    bx(0.03, 0.012, 0.16, rc, g, 0, 0.166, -0.06);
+    tb(0.052, 0.05, 0.38, RED, g, -0.41, 0.065);
+    for (const z of [-0.35, -0.4, -0.45]) tb(0.059, 0.059, 0.026, CREAM, g, z, 0.065);
+    tb(0.014, 0.014, 0.4, dark, g, -0.42, 0.14);
+    bx(0.05, 0.07, 0.05, G1, g, 0, 0.11, -0.63);
+    bx(0.012, 0.04, 0.03, G2, g, 0.02, 0.17, -0.63);
+    bx(0.012, 0.04, 0.03, G2, g, -0.02, 0.17, -0.63);
+    tb(0.018, 0.018, 0.36, dark, g, -0.77, 0.065);
+    tb(0.05, 0.058, 0.18, G1, g, -1.0, 0.065);
+    tb(0.036, 0.036, 0.01, dark, g, -1.09, 0.065);
+    pr([[-0.05, -0.02], [-0.14, -0.02], [-0.15, -0.25], [-0.07, -0.25]], 0.05, G3, g);
+    for (const z of [-0.085, -0.1, -0.115]) bx(0.056, 0.17, 0.008, G2, g, 0, -0.135, z);
+    pr([[0.04, -0.02], [0.09, -0.02], [0.14, -0.2], [0.07, -0.22]], 0.046, RED, g);
+    bx(0.052, 0.015, 0.015, G2, g, 0, -0.07, 0.085);
+    pr([[-0.01, -0.02], [-0.03, -0.07], [0.03, -0.07], [0.04, -0.02]], 0.012, G2, g);
+    rd(0.13, 0.07, 0.4, 0.0, 0.013, G2, g);
+    pr([[0.4, 0.09], [0.46, 0.09], [0.47, -0.12], [0.41, -0.12]], 0.05, G1, g, 0, [[0.425, 0.06], [0.445, 0.06], [0.45, -0.09], [0.43, -0.09]]);
+    g.scale.setScalar(0.85);
+  } else if (type === 'scar') {
+    pr([[0.2, 0.0], [0.2, 0.13], [-0.3, 0.14], [-0.3, 0.0]], 0.075, TAN, g);
+    bx(0.04, 0.03, 0.6, dark, g, 0, 0.16, -0.05);
+    bx(0.04, 0.05, 0.07, dark, g, 0, 0.205, -0.05);
+    pr([[-0.3, 0.0], [-0.3, 0.14], [-0.62, 0.12], [-0.62, 0.02]], 0.07, G2, g);
+    bx(0.078, 0.02, 0.18, rc, g, 0, 0.07, -0.45);
+    tb(0.016, 0.016, 0.2, dark, g, -0.72, 0.07);
+    tb(0.03, 0.034, 0.1, G2, g, -0.85, 0.07);
+    pr([[0.2, 0.1], [0.5, 0.07], [0.5, -0.07], [0.42, -0.1], [0.2, -0.02]], 0.055, TAN, g);
+    bx(0.06, 0.17, 0.03, dark, g, 0, 0.0, 0.51);
+    pr([[-0.08, -0.01], [-0.2, -0.01], [-0.24, -0.22], [-0.14, -0.24]], 0.05, dark, g);
+    pr([[0.04, -0.01], [0.1, -0.01], [0.14, -0.17], [0.08, -0.18]], 0.045, dark, g);
+    pr([[-0.4, 0.0], [-0.5, 0.0], [-0.5, -0.1], [-0.43, -0.1]], 0.04, dark, g);
   } else if (type === 'pump') {
-    box(0.09, 0.11, 0.55, 0x5a3a20, 0, 0.04, 0.05, g);
-    cyl(0.03, 0.75, dark, 0, 0.08, -0.45, g);
-    cyl(0.028, 0.6, mid, 0, 0.02, -0.4, g);
-    box(0.08, 0.07, 0.18, rc, 0, 0.0, -0.45, g);
-    box(0.06, 0.16, 0.07, 0x5a3a20, 0, -0.08, 0.05, g);
+    pr([[0.05, 0.06], [0.5, 0.04], [0.52, -0.1], [0.4, -0.13], [0.1, -0.03]], 0.06, WOOD, g);
+    pr([[0.0, -0.02], [0.07, -0.02], [0.1, -0.15], [0.03, -0.15]], 0.05, WOOD, g);
+    pr([[0.12, 0.0], [0.12, 0.1], [-0.1, 0.1], [-0.1, 0.0]], 0.07, G2, g);
+    bx(0.072, 0.035, 0.08, dark, g, 0, 0.06, 0.0);
+    tb(0.03, 0.03, 0.7, G1, g, -0.45, 0.065);
+    tb(0.024, 0.024, 0.55, G2, g, -0.37, 0.0);
+    tb(0.046, 0.046, 0.2, WOOD, g, -0.3, 0.0);
+    for (const z of [-0.23, -0.27, -0.31, -0.35]) tb(0.05, 0.05, 0.012, dark, g, z, 0.0);
+    tb(0.05, 0.05, 0.025, rc, g, -0.43, 0.0);
+    tb(0.034, 0.034, 0.03, dark, g, -0.8, 0.065);
+    bx(0.01, 0.025, 0.01, rc, g, 0, 0.115, -0.78);
   } else if (type === 'smg') {
-    box(0.08, 0.13, 0.45, dark, 0, 0.04, -0.12, g);
-    box(0.05, 0.22, 0.06, mid, 0, -0.12, -0.12, g);
-    box(0.05, 0.15, 0.06, dark, 0, -0.07, 0.05, g);
-    cyl(0.02, 0.18, dark, 0, 0.06, -0.42, g);
-    box(0.085, 0.03, 0.2, rc, 0, 0.12, -0.15, g);
+    pr([[0.15, 0.0], [0.15, 0.12], [-0.25, 0.12], [-0.25, 0.0]], 0.07, dark, g);
+    bx(0.035, 0.025, 0.4, G2, g, 0, 0.135, -0.05);
+    bx(0.074, 0.02, 0.14, rc, g, 0, 0.075, -0.1);
+    tb(0.04, 0.04, 0.2, G2, g, -0.35, 0.06);
+    for (const z of [-0.3, -0.35, -0.4]) tb(0.043, 0.043, 0.01, dark, g, z, 0.06);
+    tb(0.015, 0.015, 0.14, dark, g, -0.52, 0.06);
+    pr([[-0.03, -0.01], [-0.1, -0.01], [-0.1, -0.28], [-0.04, -0.28]], 0.045, G3, g);
+    pr([[0.05, -0.01], [0.11, -0.01], [0.15, -0.16], [0.09, -0.16]], 0.042, G2, g);
+    pr([[-0.2, 0.0], [-0.26, 0.0], [-0.27, -0.12], [-0.22, -0.12]], 0.035, dark, g);
+    rd(0.15, 0.09, 0.4, 0.05, 0.01, G2, g);
+    pr([[0.38, 0.09], [0.42, 0.09], [0.42, -0.04], [0.38, -0.04]], 0.04, dark, g);
+    bx(0.03, 0.03, 0.04, dark, g, 0, 0.16, 0.08);
+    bx(0.012, 0.03, 0.012, dark, g, 0, 0.16, -0.22);
   } else if (type === 'pistol') {
-    box(0.06, 0.09, 0.26, dark, 0, 0.05, -0.08, g);
-    box(0.05, 0.15, 0.06, mid, 0, -0.05, 0.02, g).rotation.x = -0.2;
-    box(0.065, 0.025, 0.1, rc, 0, 0.1, -0.08, g);
+    pr([[0.09, 0.05], [0.09, 0.12], [-0.2, 0.12], [-0.21, 0.09], [-0.21, 0.05]], 0.045, G1, g);
+    pr([[0.09, 0.05], [-0.15, 0.05], [-0.15, 0.01], [-0.04, 0.01], [0.0, -0.02], [0.09, -0.02]], 0.04, G2, g);
+    pr([[0.01, 0.02], [0.09, 0.02], [0.12, -0.14], [0.04, -0.14]], 0.042, dark, g);
+    pr([[-0.02, 0.02], [-0.04, -0.03], [0.03, -0.03], [0.03, 0.02]], 0.012, G2, g);
+    tb(0.014, 0.014, 0.04, dark, g, -0.225, 0.085);
+    bx(0.012, 0.02, 0.012, dark, g, 0, 0.13, 0.08);
+    bx(0.01, 0.018, 0.01, dark, g, 0, 0.13, -0.19);
+    bx(0.047, 0.018, 0.09, rc, g, 0, 0.065, -0.06);
   } else if (type === 'knockback') {
     const wood = 0x6a4020, brass = 0xc89838;
     box(0.07, 0.19, 0.08, wood, 0, -0.06, 0.04, g).rotation.x = -0.45;
@@ -90,13 +179,32 @@ export function makeWeaponModel(type, rarity = 0) {
     cyl(0.018, 0.24, dark, 0, 0.05, -0.49, g);
     box(0.095, 0.035, 0.34, rc, 0, 0.05, -0.18, g);
   } else if (type === 'sniper' || type === 'zapotron') {
-    const body = type === 'zapotron' ? 0xd8d8d0 : 0x5a3e24;
-    box(0.08, 0.12, 0.7, body, 0, 0.03, -0.05, g);
-    cyl(0.022, 0.75, dark, 0, 0.06, -0.75, g);
-    cyl(0.045, 0.35, 0x222222, 0, 0.17, -0.12, g);
-    box(0.05, 0.15, 0.07, body, 0, -0.08, 0.0, g);
-    box(0.085, 0.03, 0.3, rc, 0, -0.02, -0.3, g);
-    if (type === 'zapotron') { const coil = cyl(0.05, 0.25, 0x3fe0ff, 0, 0.05, -0.55, g); coil.material = new THREE.MeshBasicMaterial({ color: 0x5ff0ff }); }
+    const zap = type === 'zapotron';
+    const body = zap ? 0xd8d8d0 : 0x5a3e24;
+    pr([[0.2, 0.07], [0.62, 0.05], [0.64, -0.1], [0.5, -0.14], [0.3, -0.06], [0.05, -0.06]], 0.055, body, g);
+    pr([[0.05, 0.03], [-0.45, 0.03], [-0.45, -0.05], [0.05, -0.06]], 0.05, body, g);
+    pr([[0.2, 0.0], [0.2, 0.1], [-0.2, 0.1], [-0.2, 0.0]], 0.06, G2, g);
+    bx(0.062, 0.02, 0.2, rc, g, 0, 0.05, -0.05);
+    pr([[-0.02, 0.0], [-0.12, 0.0], [-0.12, -0.08], [-0.02, -0.08]], 0.04, dark, g);
+    tb(0.022, 0.016, 0.8, dark, g, -0.65, 0.06);
+    tb(0.03, 0.03, 0.1, G2, g, -1.08, 0.06);
+    tb(0.035, 0.035, 0.3, dark, g, -0.02, 0.19);
+    tb(0.035, 0.05, 0.07, dark, g, -0.2, 0.19);
+    tb(0.05, 0.035, 0.06, dark, g, 0.17, 0.19);
+    tb(0.042, 0.042, 0.004, 0x4aa0d0, g, -0.236, 0.19);
+    bx(0.03, 0.07, 0.03, G2, g, 0, 0.135, -0.1);
+    bx(0.03, 0.07, 0.03, G2, g, 0, 0.135, 0.1);
+    const bolt = put(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 6), G3, g, 0.06, 0.07, 0.1);
+    bolt.rotation.z = Math.PI / 2;
+    put(new THREE.SphereGeometry(0.02, 6, 4), G3, g, 0.115, 0.07, 0.1);
+    if (zap) {
+      const coil = tb(0.04, 0.04, 0.3, 0x5ff0ff, g, -0.55, 0.06);
+      coil.material = new THREE.MeshBasicMaterial({ color: 0x5ff0ff });
+      for (const z of [-0.45, -0.55, -0.65]) {
+        const ring = tb(0.048, 0.048, 0.02, 0x2a8aa0, g, z, 0.06);
+        ring.material = new THREE.MeshBasicMaterial({ color: 0x2a8aa0 });
+      }
+    }
   }
   return g;
 }
