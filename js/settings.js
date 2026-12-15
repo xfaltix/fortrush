@@ -75,10 +75,10 @@ export function keyName(code) {
   return { Mouse0: 'LMB', Mouse1: 'MMB', Mouse2: 'RMB', Mouse3: 'M4', Mouse4: 'M5', Space: 'Space', ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift', ControlLeft: 'L-Ctrl', ControlRight: 'R-Ctrl', AltLeft: 'L-Alt', Tab: 'Tab', CapsLock: 'Caps', Backquote: '`', Escape: 'Esc' }[code] || code.replace('Arrow', '↑').replace('Numpad', 'Num ');
 }
 export const CROSSHAIR_COLORS = { white: '#ffffff', green: '#3cff5a', yellow: '#fff23c', cyan: '#3ce8ff', pink: '#ff4fd8', red: '#ff3c3c' };
-// view distance → fog / grass ranges
+// view distance → fog / grass ranges (grass = Faktor auf den Gras-Radius)
 export const VIEW = {
-  near: { fogNear: 90, fogFar: 520, grass: 70, far: 1200 },
-  medium: { fogNear: 130, fogFar: 750, grass: 110, far: 1800 },
-  far: { fogNear: 180, fogFar: 950, grass: 150, far: 2400 },
-  epic: { fogNear: 260, fogFar: 1400, grass: 200, far: 3000 },
+  near: { fogNear: 80, fogFar: 560, grass: 0.7, far: 1200 },
+  medium: { fogNear: 110, fogFar: 900, grass: 0.85, far: 1800 },
+  far: { fogNear: 130, fogFar: 1350, grass: 1, far: 2400 },
+  epic: { fogNear: 160, fogFar: 1900, grass: 1.15, far: 3000 },
 };

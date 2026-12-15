@@ -1516,10 +1516,7 @@ export class Match {
     const look = shoulder.clone().addScaledVector(back, -10);
     cam.lookAt(look);
     // shadow follows camera
-    const sun = this.app.sun;
-    sun.position.set(target.pos.x + 60, target.pos.y + 120, target.pos.z + 40);
-    sun.target.position.set(target.pos.x, target.pos.y, target.pos.z);
-    sun.target.updateMatrixWorld();
+    this.app.atmo.placeSun(target.pos);
   }
 
   // ---------------- main update ----------------

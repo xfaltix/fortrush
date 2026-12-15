@@ -77,8 +77,9 @@ export class BuildSystem {
       const geom = makeGeom(type);
       for (const mat of MATS) {
         const tex = TEX[mat];
-        const material = new THREE.MeshLambertMaterial({ map: tex, color: type === 'cone' && mat === 'wood' ? 0xc0b0a0 : 0xffffff });
-        if (type === 'cone' && mat !== 'metal') material.map = mat === 'wood' ? TEX.roof : TEX.stone;
+        const Mat = mat === 'metal' ? THREE.MeshPhongMaterial : THREE.MeshLambertMaterial; // Metall glänzt
+        const material = new Mat({ map: tex, normalMap: TEX[mat + 'N'], color: 0xffffff, ...(mat === 'metal' ? { specular: 0x55606a, shininess: 45 } : {}) });
+        if (type === 'cone' && mat === 'wood') { material.map = TEX.roof; material.normalMap = TEX.roofN; }
         const mesh = new THREE.InstancedMesh(geom, material, CAP[type]);
         mesh.count = 0;
         mesh.frustumCulled = false;
@@ -94,9 +95,9 @@ export class BuildSystem {
             const mask = VARIANT_MASK[v] || 0, parts = [];
             if (mask) { for (let i = 0; i < 9; i++) if (!((mask >> i) & 1)) parts.push(this.tileGeom('wall', i)); vg = mergeGeometries(parts); }
             if (!this.houseMats) this.houseMats = {};
-            vm = this.houseMats[mat] || (this.houseMats[mat] = new THREE.MeshLambertMaterial({ map: mat === 'wood' ? TEX.siding : TEX[mat], color: 0xffffff }));
+            vm = this.houseMats[mat] || (this.houseMats[mat] = mat === 'metal' ? new THREE.MeshPhongMaterial({ map: TEX.metal, normalMap: TEX.metalN, specular: 0x55606a, shininess: 45 }) : new THREE.MeshLambertMaterial({ map: mat === 'wood' ? TEX.siding : TEX[mat], normalMap: mat === 'wood' ? TEX.sidingN : TEX[mat + 'N'], color: 0xffffff }));
           } else if (v === 'roof') {
-            if (!this.roofMat) this.roofMat = new THREE.MeshLambertMaterial({ map: TEX.shingle, color: 0xffffff });
+            if (!this.roofMat) this.roofMat = new THREE.MeshLambertMaterial({ map: TEX.shingle, normalMap: TEX.shingleN, color: 0xffffff });
             vm = this.roofMat;
           }
           const vmesh = new THREE.InstancedMesh(vg, vm, v === 'roof' ? 1200 : v === 'plain' ? 3000 : 1600);

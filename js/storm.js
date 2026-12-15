@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { STORM_PHASES, MAP_SIZE } from './config.js';
 import { mulberry32 } from './util.js';
+import { TEX } from './textures.js';
+import { ATMO } from './atmosphere.js';
 
 export class Storm {
   constructor(scene, world, seed) {
@@ -31,14 +33,29 @@ export class Storm {
     const geo = new THREE.CylinderGeometry(1, 1, 700, 96, 1, true);
     this.mat = new THREE.ShaderMaterial({
       transparent: true, side: THREE.DoubleSide, depthWrite: false,
-      uniforms: { time: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: `uniform float time; varying vec2 vUv; varying vec3 vW;
-        float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
-        float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-        void main(){ vec2 p = vec2(vUv.x*180., vW.y*0.05); float s = n(p + vec2(time*0.6, -time*0.4))*0.6 + n(p*2.3 - vec2(time*0.9,time*0.2))*0.4;
-          vec3 c = mix(vec3(0.45,0.12,0.75), vec3(0.85,0.45,1.0), s);
-          float d = length(vW.xz - cameraPosition.xz); float a = (0.42 + s*0.25) * (1.0 - smoothstep(140., 420., d)) + 0.06; gl_FragColor = vec4(c, a); }`,
+      uniforms: { time: { value: 0 }, tNoise: { value: TEX.noise }, uR: { value: 500 }, uLight: ATMO.uLight, uHaze: ATMO.uHaze },
+      vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      // Sturmfront als aufgetürmte Wolkenwand: unten violett, oben blau-weiße, zerrissene Kämme
+      fragmentShader: `uniform float time, uLight, uR; uniform vec3 uHaze; uniform sampler2D tNoise; varying vec2 vUv; varying vec3 vW;
+        void main(){
+          float hi0 = clamp(uR * 0.62, 150.0, 400.0), h = clamp(vW.y / hi0, 0.0, 1.0), d = length(vW - cameraPosition);
+          vec2 u = vec2(vUv.x, vW.y / max(uR, 60.0) * 0.55 - time * 0.004);
+          vec2 w = (texture2D(tNoise, u * vec2(6.0, 1.3) + vec2(time * 0.004, 0.0)).rg - 0.5) * vec2(0.05, 0.3);
+          float a1 = texture2D(tNoise, u * vec2(8.0, 2.2) + w + vec2(time * 0.006, -time * 0.004)).a, a2 = texture2D(tNoise, u * vec2(21.0, 5.2) + w * 1.6 - vec2(time * 0.007, time * 0.006)).r;
+          float a3 = texture2D(tNoise, u * vec2(56.0, 13.0) + w * 2.0 + vec2(time * 0.01, 0.0)).g, s = a2 * 0.5 + (1.0 - a1) * 0.32 + a3 * 0.18;
+          // in der Nähe feinere Schlieren, damit die Wand beim Durchlaufen nicht flach wirkt
+          float nearK = 1.0 - smoothstep(20.0, 130.0, d); s = mix(s, texture2D(tNoise, vec2(vUv.x * 190.0, vW.y * 0.03 - time * 0.05)).r, nearK * 0.45);
+          float ridge = smoothstep(0.34, 0.84, s);
+          vec3 lo = mix(vec3(0.045, 0.02, 0.15), vec3(0.2, 0.1, 0.5), ridge), hi = mix(vec3(0.05, 0.1, 0.5), vec3(0.25, 0.5, 0.98), ridge);
+          vec3 c = mix(lo, hi, smoothstep(0.12, 0.5, h + (s - 0.5) * 0.25));
+          c += vec3(0.75, 0.85, 1.0) * smoothstep(0.66, 0.95, s + h * 0.14) * smoothstep(0.15, 0.55, h) * 0.55;
+          c *= 0.22 + 0.78 * uLight; c = mix(c, uHaze * vec3(0.75, 0.75, 1.05), smoothstep(120.0, 1100.0, d) * 0.5 * (1.0 - smoothstep(0.0, 0.2, h)) );
+          float top = 1.0 - smoothstep(0.4, 0.95, h + (0.52 - s) * 1.3);
+          float far = smoothstep(8.0, 240.0, d), al = mix(0.42, 0.96, far) * (gl_FrontFacing ? 0.62 : 1.0);
+          gl_FragColor = vec4(c, al * top);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
     });
     this.wall = new THREE.Mesh(geo, this.mat);
     this.wall.position.y = 250;
@@ -75,7 +92,7 @@ export class Storm {
     s.shown = mt > 25;
     this.wall.visible = s.shown;
     this.wall.position.x = s.x; this.wall.position.z = s.z;
-    const r = Math.max(0.5, s.r);
+    const r = Math.max(0.5, s.r); this.mat.uniforms.uR.value = r;
     this.wall.scale.set(r, 1, r);
     this.mat.uniforms.time.value = mt;
     void cur; void next;

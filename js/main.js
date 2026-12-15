@@ -8,6 +8,7 @@ import './mobile.js';
 import * as THREE from 'three';
 import { makeTextures } from './textures.js';
 import { World } from './world.js';
+import { Atmosphere } from './atmosphere.js';
 import { Match } from './game.js';
 import { HUD } from './hud.js';
 import { Lobby } from './lobby.js';
@@ -42,7 +43,8 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xbfe0ff, 180, 950);
 const camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.1, 2400);
-scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x5a7a3a, 1.25));
+const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x5a7a3a, 1.25);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2dc, 2.4);
 sun.position.set(120, 200, 80);
 sun.castShadow = true;
@@ -88,7 +90,12 @@ function ensureComposer() {
   composer.addPass(renderPass); composer.addPass(new ShaderPass(SanitizeShader)); composer.addPass(bloomPass); composer.addPass(gradePass); composer.addPass(new OutputPass());
 }
 let usePost = false;
+const LOBBY_GRADE = { exp: 1.08, sat: 1.18, con: 1.06 };
 app.render = (sc = scene, cam = camera) => {
+  // Lobby behält ihren bisherigen Look, nur das Match nutzt Tageszeit-Werte
+  const G = sc === scene && app.atmo ? app.atmo.grade : LOBBY_GRADE;
+  renderer.toneMappingExposure = G.exp;
+  if (gradePass) { const u = gradePass.uniforms; u.sat.value = G.sat; u.contrast.value = G.con; u.vig.value = G === LOBBY_GRADE ? 0.32 : 0.24; u.lift.value.set(0, 0.004, 0.012).multiplyScalar(G === LOBBY_GRADE ? 1 : 0.25 * G.light); }
   if (usePost) { renderPass.scene = sc; renderPass.camera = cam; composer.render(); }
   else renderer.render(sc, cam);
 };
@@ -108,9 +115,9 @@ function applySettings() {
     if (app.lobby?.scene) app.lobby.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((mm) => (mm.needsUpdate = true)); });
   }
   const v = VIEW[settings.viewDistance] || VIEW.far;
-  scene.fog.near = v.fogNear; scene.fog.far = v.fogFar;
+  if (app.atmo) { app.atmo.fogNear = v.fogNear; app.atmo.fogFar = v.fogFar; }
   camera.far = v.far; camera.updateProjectionMatrix();
-  if (app.world) app.world.grassDist = v.grass * (quality === 0 ? 0.6 : quality === 3 ? 1.25 : 1);
+  if (app.world) app.world.grass.setQuality(quality, v.grass);
   usePost = quality >= 1 && (settings.bloom || settings.colorBoost);
   if (usePost) {
     ensureComposer();
@@ -215,7 +222,7 @@ app.returnToLobby = () => {
 window.advanceTime = (ms) => {
   const m = app.match; if (!m) return;
   const n = Math.max(1, Math.round(ms / 33));
-  for (let i = 0; i < n; i++) { app.timeSkew = (app.timeSkew || 0) + 33; m.update(0.033, performance.now() / 1000); app.world.update(0.033, performance.now() / 1000, camera); if (i === 0) endFrame(); }
+  for (let i = 0; i < n; i++) { app.timeSkew = (app.timeSkew || 0) + 33; m.update(0.033, performance.now() / 1000); updateWorld(0.033, performance.now() / 1000); if (i === 0) endFrame(); }
   app.render();
 };
 window.render_game_to_text = () => (app.match ? app.match.toText() : JSON.stringify({ screen: 'lobby', queued: app.lobby?.queued }));
@@ -230,6 +237,7 @@ async function boot() {
   makeTextures();
   await step('Building the island…', 35);
   app.world = new World(scene);
+  app.atmo = new Atmosphere(scene, sun, hemi);
   await step('Preparing HUD…', 80);
   app.hud = new HUD(app);
   app.settingsUI = new SettingsUI(app);
@@ -280,6 +288,12 @@ function grabMouse(e) {
 window.addEventListener('keydown', grabMouse);
 window.addEventListener('mousedown', grabMouse);
 
+const updateWorld = app.updateWorld = (dt, t) => {
+  const m = app.match, p = camera.position;
+  app.world.update(dt, t, camera);
+  app.atmo.update(dt, t, m.mt, camera, m.storm.state.shown && m.storm.outside(p.x, p.z));
+};
+
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
@@ -288,7 +302,7 @@ function loop(now) {
   try {
     if (app.match) {
       app.match.update(dt, t);
-      app.world.update(dt, t, camera);
+      updateWorld(dt, t);
       app.render();
     } else {
       app.lobby.render(renderer, dt, t);

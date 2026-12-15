@@ -3,6 +3,7 @@
 // the visuals are attached once the models are loaded (with a procedural fallback).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { CulledInstances } from './cull.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const BASE = new URL('../assets/models/', import.meta.url).href;
@@ -115,7 +116,7 @@ export function loadFitted(file, w, h, d, alongZ = false) {
 }
 
 // build one InstancedMesh per model for a list of placements [{m: Matrix4, view: {}}]
-export async function instanceAll(scene, file, w, h, d, items, alongZ = false, tint = null) {
+export async function instanceAll(scene, file, w, h, d, items, alongZ = false, tint = null, maxDist = 400) {
   const { geo, mat } = await loadFitted(file, w, h, d, alongZ);
   const im = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length));
   im.count = items.length; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
@@ -126,5 +127,6 @@ export async function instanceAll(scene, file, w, h, d, items, alongZ = false, t
     it.view.mesh = im; it.view.j = j;
   });
   scene.add(im);
+  new CulledInstances(im, [[geo, maxDist]], Math.hypot(w, h, d) * 0.6);
   return im;
 }
