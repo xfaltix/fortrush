@@ -1,9 +1,14 @@
-// FORTRUSH · Lobby-Skin im Look der Fortnite-Lobby (Chapter 2 / Season 1)
+// FORTRUSH · Lobby-Skin im Look der Fortnite-Lobby (Chapter 1 / Season 1)
 // Legt sich über die bestehende Lobby (js/lobby.js bleibt unverändert):
 // blauer Kristall-Hintergrund, Freunde-Box oben links, Tabs als reiner Text, Chapter/Level-Panel mit
 // Medal Punchcard + XP Missions, Spieler-Name über dem Charakter, Plus-Slots, SOLO / CHANGE / PLAY!, dunkle Leiste unten.
 // Einbinden: in js/main.js ganz oben `import './lobbyskin.js';`
 import * as THREE from 'three';
+
+// Ohne ?xmas=... in der URL das Winter-Theme abschalten: lobby.js aktiviert es sonst im ganzen Dezember
+// und Bäume, Schnee und Mütze verdecken diesen Look. Mit ?xmas=1 bleibt Weihnachten erreichbar.
+const url = new URL(location.href);
+if (!url.searchParams.has('xmas')) { url.searchParams.set('xmas', '0'); history.replaceState(history.state, '', url); }
 
 const PLUS_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><path d='M5 9 L60 4 L56 58 L8 55 Z' fill='rgba(255,255,255,0.20)' stroke='#ffffff' stroke-width='4' stroke-linejoin='round'/><path d='M27 17h10v10h10v10H37v10H27V37H17V27h10z' fill='#d4eeff'/></svg>";
 const PLUS = 'url("data:image/svg+xml,' + encodeURIComponent(PLUS_SVG) + '")';
@@ -25,54 +30,54 @@ const CSS = `
 #lobby.on .burger i { width: 62%; height: max(3px, .5vh); background: #22e0ff; }
 #lobby.on .lb-region { top: 8.4vh; right: .8vw; padding: .3vh 1.8vh; border: 2.5px solid #fff; background: #0a2a9a; font: 800 2.1vh/1.15 var(--font); letter-spacing: .3px; opacity: 1; text-align: center; transform: skewX(-12deg); }
 
-#lobby.on .tabs { top: 2.3vh; gap: 0; }
-#lobby.on .tab { height: 3.9vh; padding: 0 min(1.9vh, 1.1vw); background: none; color: #fff; font: 800 min(2.1vh, 1.2vw)/3.9vh var(--font); letter-spacing: .2px; text-transform: uppercase; text-shadow: 0 1px 3px rgba(0,10,60,.5); }
+#lobby.on .tabs { top: 2.5vh; left: 46%; gap: 0; }
+#lobby.on .tab { height: 3.7vh; padding: 0 min(1.8vh, 1vw); background: none; color: #fff; font: 800 min(1.7vh, 1vw)/3.7vh var(--font); letter-spacing: .2px; text-transform: uppercase; text-shadow: 0 1px 3px rgba(0,10,60,.5); }
 #lobby.on .tab:hover { background: rgba(255,255,255,.16); }
 #lobby.on .tab.on { background: #fff; color: #0a1f78; text-shadow: none; }
-#lobby.on .tab .bang { top: -.8vh; right: -.3vh; background: #fff700; color: #000; }
+#lobby.on .tab .bang { top: -1.6vh; right: -.6vh; font-size: 1.9vh; line-height: 2.4vh; padding: 0 .6vh; background: #fff700; color: #000; }
 #lobby.on .tab[data-tab="LOBBY"] { order: 1; } #lobby.on .tab[data-tab="BATTLE PASS"] { order: 2; } #lobby.on .tab[data-tab="CHALLENGES"] { order: 3; }
 #lobby.on .tab[data-tab="LEADERBOARDS"] { order: 4; } #lobby.on .tab[data-tab="LOCKER"] { order: 5; } #lobby.on .tab[data-tab="ITEM SHOP"] { order: 6; }
 #lobby.on .tab[data-tab="PROFILE"] { order: 7; } #lobby.on .tab[data-tab="STORE"] { order: 8; }
 
 /* ---- links: Chapter / Level / Punchcard / Missions ---- */
-#lobby.on .lb-left { top: 11.8vh; left: .5vw; width: clamp(250px, 22.5vw, 460px); height: 75.5vh; padding: 2vh 1.6vw 2vh 1.6vw; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; text-align: center;
-  background: linear-gradient(180deg, rgba(36,122,236,.52), rgba(20,84,206,.5)); clip-path: polygon(0 0, 100% 3.6%, 92.5% 100%, 0 97.5%); }
-#lobby.on .lp-ch { font: italic 800 min(5.6vh, 3.6vw)/1 var(--font); letter-spacing: -.5px; text-shadow: 0 .5vh 0 rgba(0,20,100,.35); }
-#lobby.on .lp-se { margin-top: .7vh; font: italic 800 min(3vh, 2vw)/1 var(--font); }
-#lobby.on .lp-lv { margin-top: .9vh; font: italic 800 min(3.2vh, 2.1vw)/1 var(--font); color: #22e0ff; }
+#lobby.on .lb-left { top: 11vh; left: .8vh; width: 40.6vh; height: 75.6vh; padding: .2vh 3vh 0; overflow: hidden; text-align: center;
+  background: linear-gradient(180deg, rgba(36,122,236,.55), rgba(20,84,206,.5)); clip-path: polygon(0 0, 100% 2.4%, 93% 97%, 0 100%); }
+#lobby.on .lp-ch { font: italic 800 4.7vh/5vh var(--font); letter-spacing: -.1vh; white-space: nowrap; text-shadow: 0 .5vh 0 rgba(0,20,100,.35); }
+#lobby.on .lp-se { font: italic 800 2.5vh/2.8vh var(--font); }
+#lobby.on .lp-lv { font: italic 800 2.7vh/3.2vh var(--font); color: #22e0ff; }
 #lobby.on .lp-lv b { font: inherit; }
-#lobby.on .lp-xp { display: flex; align-items: center; gap: 1.2vw; margin-top: 1.6vh; padding-left: 1vw; }
-#lobby.on .lp-xp .xpbar { flex: 1; height: 2.4vh; border: 0; background: #0a2a7e; }
+#lobby.on .lp-xp { display: flex; align-items: center; gap: 2vh; height: 6.6vh; margin-top: 1.3vh; padding-left: 1vh; }
+#lobby.on .lp-xp .xpbar { flex: 1; height: 1.8vh; border: 0; background: #0a2a7e; }
 #lobby.on .lp-xp .xpbar i { background: linear-gradient(#b4e84a, #6fb82a); min-width: 0; }
-#lobby.on .lp-rw { flex: none; width: 6.4vh; height: 6.4vh; display: grid; place-items: center; transform: rotate(-4deg); background: linear-gradient(135deg, #7ed321, #2e8b1e); border: .35vh solid #9bef4a; }
-#lobby.on .lp-rw svg { width: 76%; height: 76%; }
-#lobby.on .lp-xpn { margin-top: .5vh; font: 700 1.5vh var(--font); color: #bfe0ff; text-align: left; padding-left: 1vw; }
-#lobby.on .lp-t { font: italic 800 min(3vh, 2vw)/1.05 var(--font); color: #22b8ff; text-transform: uppercase; }
-#lobby.on .lp-s { margin-top: .5vh; font: italic 800 min(2.1vh, 1.4vw)/1 var(--font); text-transform: uppercase; }
-#lobby.on .lp-hex { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5vh .4vw; margin-top: 1.4vh; justify-items: center; }
-#lobby.on .hx { position: relative; width: min(7.4vh, 4.6vw); aspect-ratio: .88; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: #2f72e4; display: grid; place-items: center; }
+#lobby.on .lp-rw { flex: none; width: 7vh; height: 6.4vh; display: grid; place-items: center; transform: skewX(-10deg); background: linear-gradient(135deg, #7ed321, #2e8b1e); border: .35vh solid #9bef4a; }
+#lobby.on .lp-rw svg { width: 80%; height: 80%; }
+#lobby.on .lp-xpn { display: none; }
+#lobby.on .lp-t { margin-top: 2vh; font: italic 800 2.6vh/3vh var(--font); color: #22d0ff; text-transform: uppercase; }
+#lobby.on .lp-s { font: italic 800 1.8vh/2.2vh var(--font); text-transform: uppercase; }
+#lobby.on .lp-hex { display: grid; grid-template-columns: repeat(5, 5.7vh); justify-content: center; gap: .9vh 1vh; margin-top: 2.2vh; }
+#lobby.on .hx { position: relative; width: 5.7vh; height: 6.1vh; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: #2f72e4; display: grid; place-items: center; }
 #lobby.on .hx::before { content: ""; position: absolute; inset: 3px; clip-path: inherit; background: linear-gradient(#1a46b0, #12328a); }
-#lobby.on .hx span { position: relative; font: 800 min(1.7vh, 1.1vw)/1.05 var(--font); text-align: center; }
+#lobby.on .hx span { position: relative; font: 800 1.35vh/1.05 var(--font); text-align: center; }
 #lobby.on .hx.gold { background: #ffd14a; }
 #lobby.on .hx.gold::before { background: linear-gradient(#f2a81c, #c97d0a); }
-#lobby.on .hx.gold span { font-size: min(3.4vh, 2.2vw); color: #3a2200; }
-#lobby.on .lp-ms { margin-top: 1.1vh; text-align: left; padding: 0 .4vw; }
-#lobby.on .ms { margin-top: 1.5vh; }
-#lobby.on .ms .mt { font: 600 min(1.9vh, 1.25vw)/1.15 var(--font); color: #dcebff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#lobby.on .ms .mb { display: flex; align-items: center; gap: 1.2vw; margin-top: .6vh; }
-#lobby.on .ms .mb i { flex: 1; height: .8vh; background: #0a2a7e; }
-#lobby.on .ms .mb b { flex: none; width: 4.4vw; font: italic 700 min(2.4vh, 1.6vw)/1 var(--font); color: #cfe6ff; text-align: left; }
+#lobby.on .hx.gold span { font-size: 2.8vh; color: #3a2200; }
+#lobby.on .lp-ms { margin-top: 2.6vh; text-align: left; }
+#lobby.on .ms { height: 7.05vh; }
+#lobby.on .ms .mt { font: 700 1.75vh/2.4vh var(--font); color: #cfe4ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lobby.on .ms .mb { display: flex; align-items: center; gap: 1.4vh; margin-top: .5vh; }
+#lobby.on .ms .mb i { flex: none; width: 22vh; height: .8vh; background: #0a2a7e; }
+#lobby.on .ms .mb b { font: italic 700 1.9vh/2.2vh var(--font); color: #cfe6ff; white-space: nowrap; }
 
 /* ---- Spielername über dem Charakter ---- */
-#lobby.on .lb-name { left: 44%; top: 11vh; transform: none; }
-#lobby.on .lb-name .nm { position: relative; display: block; min-height: 6.4vh; padding: 0 0 0 5.4vh; border: 0; }
-#lobby.on .lb-name .nm > svg { position: absolute; left: 0; top: -2.5vh; width: 3.8vh; height: 3.8vh; }
-#lobby.on .lb-name .sq { position: absolute; left: 0; top: .8vh; width: 3.8vh; height: 5.6vh; margin: 0; background: linear-gradient(#e9eef6 0 12%, #8e98a8 12% 100%); clip-path: polygon(0 0, 100% 0, 100% 66%, 50% 100%, 0 66%); }
-#lobby.on .lb-name .sq::after { content: attr(data-lv); position: absolute; left: -2.6vh; bottom: -.4vh; font: 800 2.4vh/1 var(--font); color: #fff; }
-#lobby.on .lb-name .nm b { display: block; padding-top: .6vh; font: 600 min(3.2vh, 2vw)/1.15 var(--font); text-shadow: 0 2px 4px rgba(0,10,60,.55); }
+#lobby.on .lb-name { left: calc(50% - 10vh); top: 11.4vh; transform: none; }
+#lobby.on .lb-name .nm { position: relative; display: block; min-height: 3.6vh; padding: 0 0 0 5vh; border: 0; }
+#lobby.on .lb-name .nm > svg { position: absolute; left: 0; top: 0; width: 3.6vh; height: 2.4vh; }
+#lobby.on .lb-name .sq { position: absolute; left: 0; top: 2.3vh; width: 3.6vh; height: 4.2vh; margin: 0; background: linear-gradient(#5ff0e0, #14a89a); clip-path: polygon(0 0, 100% 0, 100% 66%, 50% 100%, 0 66%); }
+#lobby.on .lb-name .nm::after { content: attr(data-lv); position: absolute; left: -1.2vh; top: 5vh; font: 800 1.9vh/1 var(--font); color: #fff; }
+#lobby.on .lb-name .nm b { display: block; padding-top: .7vh; font: 700 2.1vh/2.6vh var(--font); white-space: nowrap; text-shadow: 0 2px 4px rgba(0,10,60,.55); }
 #lobby.on .lb-name:hover .nm b { color: #fff700; }
 #lobby.on .lb-name .spk { display: none; }
-#lobby.on .ready { display: block; margin: 0 0 0 5.4vh; padding: 0; background: none; font: 600 min(2.8vh, 1.8vw)/1.1 var(--font); color: #ff7b7b; text-shadow: 0 2px 4px rgba(0,10,60,.5); }
+#lobby.on .ready { display: block; margin: -.3vh 0 0 5vh; padding: 0; background: none; font: 700 2vh/2.4vh var(--font); color: #ff7b7b; text-shadow: 0 2px 4px rgba(0,10,60,.5); }
 #lobby.on .ready.ok { color: #7aff6a; }
 
 /* ---- Plus-Slots ---- */
@@ -80,7 +85,7 @@ const CSS = `
 #lobby.on .plus-slot:hover { background: ${PLUS} center / contain no-repeat; filter: brightness(1.25) drop-shadow(0 0 1vh rgba(120,220,255,.8)); transform: translate(-50%, -50%) scale(1.08); }
 
 /* ---- rechts: SOLO / CHANGE / PLAY! ---- */
-#lobby.on .lb-mode { right: 0; bottom: auto; top: 41vh; width: clamp(230px, 22vw, 420px); padding: 2.4vh 2.4vw 2.6vh; text-align: center; background: linear-gradient(180deg, rgba(10,60,170,.0), rgba(10,60,170,.32) 20%, rgba(10,60,170,.32) 80%, rgba(10,60,170,0)); clip-path: polygon(8% 0, 100% 0, 100% 100%, 0 100%); }
+#lobby.on .lb-mode { right: 0; bottom: auto; top: 39.8vh; width: 36.5vh; padding: 2.4vh 3vh 2.6vh; text-align: center; background: linear-gradient(180deg, rgba(10,60,170,.0), rgba(10,60,170,.32) 20%, rgba(10,60,170,.32) 80%, rgba(10,60,170,0)); clip-path: polygon(8% 0, 100% 0, 100% 100%, 0 100%); }
 #lobby.on .newmode, #lobby.on .gm small { display: none; }
 #lobby.on .gm { padding: 0; background: none; }
 #lobby.on .gm b { font: italic 800 min(6.6vh, 4.2vw)/1 var(--font); letter-spacing: .5px; text-shadow: 0 .5vh 0 rgba(0,20,100,.3); }
@@ -97,7 +102,8 @@ const CSS = `
 /* ---- unten ---- */
 #lobby.on .lb-bottom { height: 6vh; padding: 0 1vw; gap: .8vw; background: #0a1048; font-size: min(1.9vh, 1.15vw); }
 #lobby.on .lb-bottom .glob { display: none; }
-#lobby.on .lb-bottom .un { opacity: .55; }
+#lobby.on .lb-bottom::before { content: ""; position: absolute; left: 0; top: .8vh; bottom: 0; width: 37%; background: rgba(120,140,220,.13); }
+#lobby.on .lb-bottom .un { position: relative; opacity: .55; }
 #lobby.on .lb-bottom button { min-width: 0; height: 4.2vh; padding: 0 min(1.8vh, 1.2vw); border: 2px solid rgba(150,172,230,.75); border-radius: .5vh; background: rgba(20,32,110,.55); color: #dfe8ff; font: 500 min(2vh, 1.2vw) var(--font); }
 #lobby.on .lb-bottom button:hover { background: rgba(70,100,210,.6); border-color: #fff; color: #fff; }
 
@@ -120,34 +126,83 @@ function crystalTexture() {
   const bg = g.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#0a36ae'); bg.addColorStop(0.5, '#1561d6'); bg.addColorStop(1, '#0c3ea6');
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
-  const glow = g.createRadialGradient(W * 0.5, H * 0.58, 20, W * 0.5, H * 0.58, W * 0.42);
-  glow.addColorStop(0, 'rgba(70,215,255,.75)'); glow.addColorStop(0.5, 'rgba(30,150,235,.35)'); glow.addColorStop(1, 'rgba(20,100,220,0)');
+  const glow = g.createRadialGradient(W * 0.48, H * 0.46, 20, W * 0.48, H * 0.46, W * 0.36);
+  glow.addColorStop(0, 'rgba(60,225,255,.9)'); glow.addColorStop(0.5, 'rgba(25,160,235,.45)'); glow.addColorStop(1, 'rgba(20,100,220,0)');
   g.fillStyle = glow; g.fillRect(0, 0, W, H);
   const r = rng(20);
-  for (let i = 0; i < 46; i++) { // Kristall-Splitter
-    const x = r() * W, y = r() * H * 0.8, s = 90 + r() * 330, a = r() * Math.PI * 2;
+  for (let i = 0; i < 46; i++) { // Kristall-Splitter, vor allem am Rand
+    const x = r() * W, y = r() * H * 0.7, s = 90 + r() * 330, a = r() * Math.PI * 2;
+    const edge = Math.min(1, Math.abs(x / W - 0.48) * 2.4);
     g.beginPath(); g.moveTo(x, y);
     g.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s * 0.7);
     g.lineTo(x + Math.cos(a + 1.1 + r()) * s * 0.8, y + Math.sin(a + 1.1) * s);
     g.closePath();
-    g.fillStyle = r() < 0.5 ? `rgba(255,255,255,${0.03 + r() * 0.08})` : `rgba(0,25,130,${0.1 + r() * 0.2})`;
+    g.fillStyle = r() < 0.35 ? `rgba(120,200,255,${(0.03 + r() * 0.07) * edge})` : `rgba(0,20,120,${(0.1 + r() * 0.28) * edge})`;
     g.fill();
   }
-  g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1.2; // feines Netz
-  for (let i = 0; i < 60; i++) { g.beginPath(); const x = r() * W, y = r() * H; g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 520, y + (r() - 0.5) * 360); g.stroke(); }
+  g.globalCompositeOperation = 'lighter'; // Schwaden hinter dem Charakter
+  for (let i = 0; i < 70; i++) {
+    const x = W * (0.3 + r() * 0.36), y = H * (0.18 + r() * 0.45), rx = 12 + r() * 34, ry = 60 + r() * 150;
+    g.save(); g.translate(x, y); g.rotate((r() - 0.5) * 0.7); g.scale(rx / ry, 1);
+    const w = g.createRadialGradient(0, 0, 0, 0, 0, ry);
+    w.addColorStop(0, `rgba(40,210,255,${0.07 + r() * 0.12})`); w.addColorStop(1, 'rgba(40,210,255,0)');
+    g.fillStyle = w; g.fillRect(-ry, -ry, ry * 2, ry * 2); g.restore();
+  }
+  g.globalCompositeOperation = 'source-over';
+  g.strokeStyle = 'rgba(190,235,255,.07)'; g.lineWidth = 1; // Dreiecks-Netz
+  const step = 70;
+  for (const ang of [0, Math.PI / 3, -Math.PI / 3]) {
+    g.save(); g.translate(W / 2, H / 2); g.rotate(ang);
+    for (let y = -W; y <= W; y += step) { g.beginPath(); g.moveTo(-W, y); g.lineTo(W, y); g.stroke(); }
+    g.restore();
+  }
+  const fade = g.createRadialGradient(W * 0.48, H * 0.45, W * 0.16, W * 0.48, H * 0.45, W * 0.55);
+  fade.addColorStop(0, 'rgba(8,40,150,0)'); fade.addColorStop(1, 'rgba(8,40,150,.55)');
+  g.fillStyle = fade; g.fillRect(0, 0, W, H);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+// Kamera und Podeste so setzen, dass die Aufteilung zum Vorbild passt (Maße bezogen auf 1920x1080)
+const PEDS = [ // x, z, Radius-Faktor
+  [0, 0, 0.40], [-0.80, -1.32, 0.37], [0.71, -1.43, 0.37], [1.51, -2.16, 0.37],
+];
+const SLOTS = [[-0.787, 1.27, -1.32], [0.688, 1.26, -1.43], [1.49, 1.2, -2.16]];
 function paintScene(L) {
-  const s = L.scene; if (!s) return;
+  const s = L.scene; if (!s || L.xmas) return; // Winter-Theme (?xmas=1) behält seine eigene Szene
   const tex = crystalTexture(); if (tex) s.background = tex;
-  if (s.fog) s.fog.color.set(0x1a5cd0);
-  if (!L.xmas) s.traverse((o) => { if (o.isMesh && o.geometry?.type === 'CircleGeometry' && o.geometry.parameters?.radius === 30) o.material.color.set(0x3b5f9a); });
+  if (s.fog) { s.fog.color.set(0x2a78c8); s.fog.near = 7; s.fog.far = 18; }
+
+  L.cam.fov = 24; L.cam.position.set(0, 1.58, 6.77); L.cam.rotation.set(0, 0, 0);
+  L.cam.setViewOffset(1, 1, 0, 96 / 1080, 1, 1); // Bildmitte nach oben schieben, ohne die Kamera zu kippen
+  L.resize();
+
+  const peds = s.children.filter((o) => o.isGroup && o.children[0]?.geometry?.parameters?.radiusTop === 1.25);
+  peds.forEach((grp, i) => {
+    const [x, z, k] = PEDS[i]; const main = i === 0, lit = i < 2;
+    grp.position.set(x, 0.23 - 0.23 * 0.16, z); grp.scale.set(k, 0.16, k);
+    const [base, ring, top] = grp.children;
+    base.material.color.set(0x8fa6b8);
+    ring.material.color.set(lit ? 0xd8f6ff : 0x8fb8d8); ring.scale.setScalar(1.18);
+    top.scale.setScalar(1.18);
+    top.material.color.set(main ? 0xbdf4ff : lit ? 0xd8fbff : 0x3f88b8); top.material.transparent = true; top.material.opacity = lit ? 0.95 : 0.75;
+  });
+  SLOTS.forEach((p, i) => L.slots[i].set(...p));
+
+  s.traverse((o) => {
+    const p = o.geometry?.parameters; if (!o.isMesh || !p) return;
+    if (o.geometry.type === 'CircleGeometry' && p.radius === 30) { o.material.color.set(0x4a78a8); o.scale.setScalar(0.3); o.position.y = 0.19; }
+    if (p.radiusTop === 0.9 && p.height === 7) { o.position.set(PEDS[1][0], 1.0, PEDS[1][1]); o.scale.set(0.40, 0.23, 0.40); o.material.opacity = 0.32; } // Lichtsäule links
+  });
+  // Charakter neutral ausleuchten, damit das blaue Umfeld die Skin-Farben nicht schluckt
+  s.children.filter((o) => o.isPointLight).forEach((o) => { o.intensity = 1.2; });
+  const fill = new THREE.DirectionalLight(0xfff1e0, 1.7); fill.position.set(1.5, 2.5, 5); s.add(fill);
+  s.children.filter((o) => o.isHemisphereLight).forEach((o) => { o.color.set(0xdcecff); o.groundColor.set(0x4a5a80); });
+  if (L.parts) { L.parts.material.opacity = 0.5; L.parts.material.size = 0.025; }
 }
 
 /* ---------- linkes Panel neu aufbauen (IDs bleiben erhalten) ---------- */
 const HEX = ['gold', '+2k', '+2k', '+2k', '+4k', '+2k', '+2k', '+2k', '+2k', '+4k'];
-const MISSIONS = [['Discover Named Locations', 10], ['Eliminations at Lazy Lake or Misty M', 3], ['Discover Landmarks', 10]];
+const MISSIONS = [['Discover Named Locations', 10], ['Eliminations at Lazy Lake or Misty Meadows', 3], ['Discover Landmarks', 10]];
 function buildLeft(el) {
   const left = el.querySelector('.lb-left'); if (!left || left.dataset.skinned) return;
   const season = (left.querySelector('.season')?.textContent || 'SEASON 1').split('·')[0].trim().toUpperCase();
@@ -157,7 +212,7 @@ function buildLeft(el) {
       <div class="lp-xp"><div class="xpbar"><i id="lb-xpbar"></i></div><div class="lp-rw"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="none" stroke="#5b6b5e" stroke-width="5"/><path d="M14 17l10 17 10-17-5 0-5 8-5-8z" fill="#5b6b5e"/></svg></div></div>
       <div class="lp-xpn"><span id="lb-xp">0</span> / 100 XP</div>
     </div>
-    <div><div class="lp-t">MEDAL PUNCHCARD</div><div class="lp-s">3H 15M</div>
+    <div><div class="lp-t">MEDAL PUNCHCARD</div><div class="lp-s">3H 11M</div>
       <div class="lp-hex">${HEX.map((h) => h === 'gold' ? '<div class="hx gold"><span>✔</span></div>' : `<div class="hx"><span>${h}<br>XP</span></div>`).join('')}</div></div>
     <div><div class="lp-t">XP MISSIONS</div><div class="lp-s">NEW WORLD</div>
       <div class="lp-ms">${MISSIONS.map(([t, n]) => `<div class="ms"><div class="mt">${t}</div><div class="mb"><i></i><b>0 / ${n}</b></div></div>`).join('')}</div></div>`;
@@ -177,9 +232,9 @@ function hook(L) {
       if (svg) svg.outerHTML = '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6" fill="currentColor"/><path d="M2 20c0-3.9 3.1-6.6 7-6.6s7 2.7 7 6.6z" fill="currentColor"/><path d="M19 5v3h-3v2h3v3h2v-3h3V8h-3V5z" fill="currentColor"/></svg>';
     } else c.classList.add('fx-vb');
   });
-  const rg = el.querySelector('.lb-region'); if (rg) rg.textContent = 'FORTRUSH EU';
+  const rg = el.querySelector('.lb-region'); if (rg) rg.textContent = 'EUROPE';
   // Level-Zahl am Namens-Schild
-  const sync = () => { const sq = el.querySelector('.lb-name .sq'), lv = el.querySelector('#lb-level'); if (sq && lv) sq.dataset.lv = lv.textContent; };
+  const sync = () => { const nm = el.querySelector('.lb-name .nm'), lv = el.querySelector('#lb-level'); if (nm && lv) nm.dataset.lv = lv.textContent; };
   sync(); setInterval(sync, 800);
   paintScene(L);
   console.info('[LobbySkin] ready');
