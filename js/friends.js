@@ -2,13 +2,124 @@
 // Eigenständiges Modul: Klick auf ein "+" in der Lobby (oder auf "Win More With Friends" / den Freunde-Zähler)
 // öffnet das Social-Panel. Freundesliste wird pro Account im Browser gespeichert (localStorage).
 // Anwesenheit, Anfragen und Einladungen laufen serverlos über einen eigenen Trystero-Raum (WebRTC).
-// Einbinden: in js/main.js ganz oben `import './friends.js';`
+// Einbinden: in js/main.js ganz oben `import './friends.js';` (Styles sind eingebettet, keine weitere Datei nötig)
 import { APP_ID, SKINS } from './config.js';
 import * as SFX from './audio.js';
 
 const LS = 'fortrush.friends.';
 const TRYSTERO = 'https://esm.sh/trystero@0.21.8/nostr';
-const CSS_URL = new URL('../friends.css', import.meta.url).href;
+const CSS = `
+/* ---------- FORTRUSH · Freunde-System (Social-Panel) ---------- */
+#fr-panel {
+  --fr-rail: #0a2a8c;
+  --fr-rail-on: #1f6bff;
+  --fr-bg: #0a1d62;
+  --fr-bar: #061246;
+  --fr-row: #0d2672;
+  --fr-cyan: #5fd0ff;
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 40;
+  width: min(430px, 100vw); display: flex;
+  font-family: var(--font); color: #fff; text-shadow: none;
+  transform: translateX(104%); transition: transform .22s cubic-bezier(.2,.8,.2,1);
+  box-shadow: -10px 0 40px rgba(0,0,20,.55); pointer-events: auto;
+  border-top: 2px solid #2a7dff;
+}
+#fr-panel.on { transform: none; }
+
+/* linke Icon-Leiste */
+.fr-rail { width: 62px; flex: none; display: flex; flex-direction: column; align-items: center; background: linear-gradient(#0c2f9e, #071d68); padding: 8px 0 10px; }
+.fr-me { position: relative; width: 38px; height: 38px; margin: 2px 0 12px; }
+.fr-av { position: relative; flex: none; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; border: 2px solid rgba(255,255,255,.9); background: #2a92e0; }
+.fr-av::before { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--c1, #3a8ae0) 0 52%, var(--c2, #1c4e9a) 52% 100%); }
+.fr-av::after { content: ""; position: absolute; left: 50%; top: 18%; width: 38%; height: 38%; transform: translateX(-50%); border-radius: 50%; background: rgba(255,230,205,.95); box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+.fr-dot { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #071d68; background: #46d65a; }
+.fr-dot.away { background: #f2c230; } .fr-dot.off { background: #7a8aae; } .fr-dot.match { background: #ff7a3a; }
+.fr-rbtn { position: relative; width: 62px; height: 52px; display: flex; align-items: center; justify-content: center; color: #bcd2ff; background: none; border: 0; cursor: pointer; }
+.fr-rbtn svg { width: 26px; height: 26px; fill: currentColor; }
+.fr-rbtn:hover { color: #fff; background: rgba(255,255,255,.08); }
+.fr-rbtn.on { color: #fff; background: var(--fr-rail-on); }
+.fr-rbtn .n { position: absolute; right: 8px; bottom: 8px; min-width: 16px; padding: 0 4px; font: 800 11px/16px var(--font); background: #ff3a4a; color: #fff; border-radius: 8px; text-align: center; }
+.fr-rbtn .n:empty, .fr-rbtn .n[data-n="0"] { display: none; }
+.fr-grow { flex: 1; }
+.fr-rbtn.exit { color: #ff6a78; }
+
+/* Hauptbereich */
+.fr-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--fr-bg); }
+.fr-head { flex: none; height: 70px; display: flex; align-items: center; padding: 0 18px; background: linear-gradient(100deg, #0d36c4 0%, #0a2a96 60%, #0a2278 100%); position: relative; overflow: hidden; }
+.fr-head::after { content: ""; position: absolute; right: -30px; top: -20px; width: 150px; height: 120px; background: rgba(255,255,255,.07); transform: skew(-18deg); }
+.fr-head h2 { font: italic 800 31px/1 var(--font); letter-spacing: .5px; text-transform: uppercase; text-shadow: 0 2px 0 rgba(0,0,40,.4); }
+.fr-bar { flex: none; height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 0 0 12px; background: var(--fr-bar); font: 800 12.5px var(--font); letter-spacing: .4px; text-transform: uppercase; }
+.fr-bar .cnt { display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 12px; background: #0c2a86; }
+.fr-bar .cnt .k { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #fff; color: #0a2a86; font: 800 11px var(--font); }
+.fr-body { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #e8eefc #07174f; }
+.fr-body::-webkit-scrollbar { width: 9px; } .fr-body::-webkit-scrollbar-track { background: #07174f; } .fr-body::-webkit-scrollbar-thumb { background: #e8eefc; border-radius: 2px; }
+
+/* Leerer Zustand */
+.fr-empty { padding: 26px 30px 22px; text-align: center; }
+.fr-empty svg { width: 120px; height: 100px; fill: #6cc4ff; margin-bottom: 10px; }
+.fr-empty p { font: 700 15px/1.35 var(--font); color: #e8f0ff; margin: 0 auto 16px; max-width: 280px; }
+.fr-cta { display: block; width: 100%; padding: 11px 8px; border: 0; border-radius: 22px; font: 800 14px var(--font); letter-spacing: .4px; text-transform: uppercase; color: #fff; cursor: pointer; background: linear-gradient(#2a86ff, #1a5fe0); box-shadow: 0 2px 0 rgba(0,0,40,.35); }
+.fr-cta:hover { filter: brightness(1.12); }
+
+/* Abschnitte */
+.fr-sec > .h { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 12px; background: var(--fr-bar); font: 800 12.5px var(--font); letter-spacing: .3px; text-transform: uppercase; cursor: pointer; border-top: 2px solid #0a1d62; }
+.fr-sec > .h:hover { background: #0a1c64; }
+.fr-sec > .h .r { display: flex; align-items: center; gap: 4px; font-weight: 700; }
+.fr-sec > .h .r svg { width: 14px; height: 14px; fill: #fff; }
+.fr-sec > .h .chev { width: 10px; height: 10px; transition: transform .15s; }
+.fr-sec.shut > .h .chev { transform: rotate(-90deg); }
+.fr-sec.shut > .list { display: none; }
+
+/* Zeilen */
+.fr-row { position: relative; display: flex; align-items: center; gap: 12px; padding: 9px 12px; background: var(--fr-row); border-top: 1px solid rgba(0,0,0,.18); cursor: pointer; }
+.fr-row:hover { background: #123088; }
+.fr-row .av { position: relative; flex: none; }
+.fr-row .av .fr-av { width: 40px; height: 40px; border-color: rgba(255,255,255,.75); }
+.fr-row .av .fr-dot { width: 13px; height: 13px; border-color: #0d2672; }
+.fr-row.blocked .fr-av { filter: grayscale(1) brightness(.8); }
+.fr-row.blocked .fr-av::after { background: rgba(190,200,225,.8); }
+.fr-row .t { min-width: 0; flex: 1; }
+.fr-row .nm { display: block; font: 700 14.5px/1.2 var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-row .st { display: block; margin-top: 2px; font: 600 12px/1.2 var(--font); color: var(--fr-cyan); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-row .st.off { color: #8da0cf; } .fr-row .st.away { color: #f2c230; } .fr-row .st.match { color: #ff9a5a; } .fr-row .st.here { color: #7aff6a; }
+.fr-row .lv { flex: none; font: 800 11px var(--font); color: #cfe0ff; background: rgba(0,0,0,.28); padding: 2px 6px; border-radius: 3px; }
+.fr-acts { display: none; flex-wrap: wrap; gap: 5px; padding: 0 12px 10px 64px; background: var(--fr-row); }
+.fr-acts.on { display: flex; }
+.fr-chip { padding: 4px 10px; border: 0; font: 700 11.5px var(--font); color: #fff; background: #07174f; cursor: pointer; transform: skew(-8deg); }
+.fr-chip > * { display: inline-block; transform: skew(8deg); }
+.fr-chip:hover { background: #1b4bc8; }
+.fr-chip.ok { background: #1f9a48; } .fr-chip.ok:hover { background: #28b85a; }
+.fr-chip.bad:hover { background: #c4283a; }
+.fr-chip[disabled] { opacity: .4; pointer-events: none; }
+.fr-inline { display: flex; gap: 6px; flex: none; }
+.fr-inline .fr-chip { padding: 6px 12px; }
+
+/* Freund hinzufügen */
+.fr-add { padding: 16px 14px 8px; }
+.fr-add label { display: block; font: 800 12px var(--font); letter-spacing: .4px; text-transform: uppercase; color: #bcd2ff; margin-bottom: 6px; }
+.fr-add .line { display: flex; gap: 8px; }
+.fr-add input { flex: 1; min-width: 0; padding: 10px 12px; font: 600 15px var(--font); color: #fff; background: #07174f; border: 1.5px solid #2e5bd0; outline: none; user-select: text; -webkit-user-select: text; }
+.fr-add input:focus { border-color: #5fa0ff; }
+.fr-add .fr-cta { width: auto; padding: 0 18px; flex: none; border-radius: 3px; }
+.fr-msg { min-height: 18px; margin: 8px 0 4px; font: 600 12.5px var(--font); color: #8fe0ff; }
+.fr-msg.err { color: #ff8a96; }
+.fr-hint { padding: 8px 14px 14px; font: 500 11.5px/1.45 var(--font); color: #9fb4e6; }
+.fr-note { padding: 10px 14px; font: 600 12.5px/1.4 var(--font); color: #ffd36a; background: rgba(0,0,0,.25); }
+
+/* Toasts */
+#fr-toasts { position: fixed; top: 74px; right: 14px; z-index: 60; display: flex; flex-direction: column; gap: 8px; width: min(330px, 92vw); pointer-events: none; }
+.fr-toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: linear-gradient(#123a9c, #0a2270); border-left: 4px solid #5fd0ff; box-shadow: 0 8px 24px rgba(0,0,20,.55); font: 600 13px/1.3 var(--font); animation: fr-in .22s ease-out; }
+.fr-toast b { color: #fff; } .fr-toast .t { flex: 1; min-width: 0; color: #dbe8ff; }
+.fr-toast.out { opacity: 0; transform: translateX(30px); transition: .25s; }
+@keyframes fr-in { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+
+/* Hinweis-Punkt am Plus in der Lobby */
+.plus-slot.fr-ping::after, .cur.fr-ping::after { content: ""; position: absolute; right: -5px; top: -5px; width: 11px; height: 11px; border-radius: 50%; background: #ff3a4a; border: 2px solid #fff; }
+.cur { position: relative; }
+
+#lobby:not(.on) ~ #fr-panel { display: none; }
+@media (max-width: 560px) { #fr-panel { width: 100vw; } }
+`;
 const RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom', 'wss://relay.nostr.band', 'wss://offchain.pub'];
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:global.stun.twilio.com:3478' }];
 const PRES_MS = 4000, STALE_MS = 11000;
@@ -250,7 +361,7 @@ function section(id, title, items) {
 }
 
 function build() {
-  const lk = h('link'); lk.rel = 'stylesheet'; lk.href = CSS_URL; document.head.append(lk);
+  const st = h('style'); st.id = 'fr-style'; st.textContent = CSS; document.head.append(st);
   panel = h('div'); panel.id = 'fr-panel';
   panel.innerHTML = `<div class="fr-rail"><div class="fr-me"><div class="fr-av" id="fr-meav"></div><i class="fr-dot"></i></div>
     <button class="fr-rbtn" data-v="friends" title="Friends">${ICONS.friends}</button>
@@ -350,6 +461,9 @@ function init() {
     if (!trg) return;
     e.preventDefault(); click(); S.open ? closePanel() : openPanel('friends');
   }, true);
+  addEventListener('keydown', (e) => {
+    if (e.code === 'KeyO' && !e.ctrlKey && !e.altKey && !e.metaKey && e.target.tagName !== 'INPUT' && $('#lobby')?.classList.contains('on') && !app().match && !app().settingsUI?.open && !$('#lb-modal.on')) { S.open ? closePanel() : openPanel('friends'); }
+  });
   addEventListener('keydown', (e) => { if (S.open && e.code === 'Escape' && !app().settingsUI?.open) { e.stopPropagation(); closePanel(); } }, true);
   setInterval(() => {
     load();
@@ -362,6 +476,7 @@ function init() {
   addEventListener('beforeunload', save);
   setTimeout(startNet, 1500);
   window.fortrushFriends = { open: openPanel, close: closePanel };
+  console.info('[Friends] ready – click a + in the lobby or press O');
 }
 
-const wait = setInterval(() => { if (window.app?.lobby && document.body) { clearInterval(wait); init(); } }, 300);
+const wait = setInterval(() => { if (window.app?.lobby && document.body) { clearInterval(wait); try { init(); } catch (e) { console.error('[Friends] init failed', e); } } }, 300);
