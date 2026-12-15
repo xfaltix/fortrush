@@ -4,11 +4,7 @@
 // Medal Punchcard + XP Missions, Spieler-Name über dem Charakter, Plus-Slots, SOLO / CHANGE / PLAY!, dunkle Leiste unten.
 // Einbinden: in js/main.js ganz oben `import './lobbyskin.js';`
 import * as THREE from 'three';
-
-// Ohne ?xmas=... in der URL das Winter-Theme abschalten: lobby.js aktiviert es sonst im ganzen Dezember
-// und Bäume, Schnee und Mütze verdecken diesen Look. Mit ?xmas=1 bleibt Weihnachten erreichbar.
-const url = new URL(location.href);
-if (!url.searchParams.has('xmas')) { url.searchParams.set('xmas', '0'); history.replaceState(history.state, '', url); }
+import { CHALLENGES } from './challenges.js';
 
 const PLUS_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><path d='M5 9 L60 4 L56 58 L8 55 Z' fill='rgba(255,255,255,0.20)' stroke='#ffffff' stroke-width='4' stroke-linejoin='round'/><path d='M27 17h10v10h10v10H37v10H27V37H17V27h10z' fill='#d4eeff'/></svg>";
 const PLUS = 'url("data:image/svg+xml,' + encodeURIComponent(PLUS_SVG) + '")';
@@ -66,6 +62,7 @@ const CSS = `
 #lobby.on .ms .mt { font: 700 1.75vh/2.4vh var(--font); color: #cfe4ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #lobby.on .ms .mb { display: flex; align-items: center; gap: 1.4vh; margin-top: .5vh; }
 #lobby.on .ms .mb i { flex: none; width: 22vh; height: .8vh; background: #0a2a7e; }
+#lobby.on .ms .mb u { display: block; width: 0; height: 100%; background: #1fb4ff; }
 #lobby.on .ms .mb b { font: italic 700 1.9vh/2.2vh var(--font); color: #cfe6ff; white-space: nowrap; }
 
 /* ---- Spielername über dem Charakter ---- */
@@ -79,6 +76,7 @@ const CSS = `
 #lobby.on .lb-name .spk { display: none; }
 #lobby.on .ready { display: block; margin: -.3vh 0 0 5vh; padding: 0; background: none; font: 700 2vh/2.4vh var(--font); color: #ff7b7b; text-shadow: 0 2px 4px rgba(0,10,60,.5); }
 #lobby.on .ready.ok { color: #7aff6a; }
+#lobby.on.xmas .ready:not(.ok) { color: #ffe0e0; }
 
 /* ---- Plus-Slots ---- */
 #lobby.on .plus-slot { width: 4.4vh; height: 4.4vh; border: 0; background: ${PLUS} center / contain no-repeat; font-size: 0; color: transparent; filter: drop-shadow(0 .3vh .6vh rgba(0,20,100,.45)); transition: transform .1s, filter .1s; }
@@ -120,14 +118,20 @@ document.head.appendChild(st); // nach style.css -> überschreibt das alte Layou
 
 /* ---------- Hintergrund: blauer Kristall-Look ---------- */
 function rng(seed) { let a = seed; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-function crystalTexture() {
+const PALETTE = {
+  blue: { bg: ['#0a36ae', '#1561d6', '#0c3ea6'], glow: ['60,225,255', '25,160,235', '20,100,220'], light: '120,200,255', dark: '0,20,120', wisp: '40,210,255', net: '190,235,255', fade: '8,40,150',
+    fog: 0x2a78c8, floor: 0x4a78a8, base: 0x8fa6b8, ring: 0xd8f6ff, ringDim: 0x8fb8d8, main: 0xbdf4ff, side: 0xd8fbff, empty: 0x3f88b8 },
+  red: { bg: ['#7a0b18', '#c4202c', '#6e0a18'], glow: ['255,150,120', '235,60,60', '200,20,40'], light: '255,170,160', dark: '80,0,15', wisp: '255,120,90', net: '255,215,210', fade: '90,4,18',
+    fog: 0xa8242e, floor: 0xa0404a, base: 0xb89096, ring: 0xffe4e0, ringDim: 0xd89aa0, main: 0xffd8cc, side: 0xffe6e0, empty: 0xa83a48 },
+};
+function crystalTexture(P) {
   const W = 1600, H = 900, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'); if (!g) return null;
   const bg = g.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#0a36ae'); bg.addColorStop(0.5, '#1561d6'); bg.addColorStop(1, '#0c3ea6');
+  bg.addColorStop(0, P.bg[0]); bg.addColorStop(0.5, P.bg[1]); bg.addColorStop(1, P.bg[2]);
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
   const glow = g.createRadialGradient(W * 0.48, H * 0.46, 20, W * 0.48, H * 0.46, W * 0.36);
-  glow.addColorStop(0, 'rgba(60,225,255,.9)'); glow.addColorStop(0.5, 'rgba(25,160,235,.45)'); glow.addColorStop(1, 'rgba(20,100,220,0)');
+  glow.addColorStop(0, `rgba(${P.glow[0]},.9)`); glow.addColorStop(0.5, `rgba(${P.glow[1]},.45)`); glow.addColorStop(1, `rgba(${P.glow[2]},0)`);
   g.fillStyle = glow; g.fillRect(0, 0, W, H);
   const r = rng(20);
   for (let i = 0; i < 46; i++) { // Kristall-Splitter, vor allem am Rand
@@ -137,7 +141,7 @@ function crystalTexture() {
     g.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s * 0.7);
     g.lineTo(x + Math.cos(a + 1.1 + r()) * s * 0.8, y + Math.sin(a + 1.1) * s);
     g.closePath();
-    g.fillStyle = r() < 0.35 ? `rgba(120,200,255,${(0.03 + r() * 0.07) * edge})` : `rgba(0,20,120,${(0.1 + r() * 0.28) * edge})`;
+    g.fillStyle = r() < 0.35 ? `rgba(${P.light},${(0.03 + r() * 0.07) * edge})` : `rgba(${P.dark},${(0.1 + r() * 0.28) * edge})`;
     g.fill();
   }
   g.globalCompositeOperation = 'lighter'; // Schwaden hinter dem Charakter
@@ -145,11 +149,11 @@ function crystalTexture() {
     const x = W * (0.3 + r() * 0.36), y = H * (0.18 + r() * 0.45), rx = 12 + r() * 34, ry = 60 + r() * 150;
     g.save(); g.translate(x, y); g.rotate((r() - 0.5) * 0.7); g.scale(rx / ry, 1);
     const w = g.createRadialGradient(0, 0, 0, 0, 0, ry);
-    w.addColorStop(0, `rgba(40,210,255,${0.07 + r() * 0.12})`); w.addColorStop(1, 'rgba(40,210,255,0)');
+    w.addColorStop(0, `rgba(${P.wisp},${0.07 + r() * 0.12})`); w.addColorStop(1, `rgba(${P.wisp},0)`);
     g.fillStyle = w; g.fillRect(-ry, -ry, ry * 2, ry * 2); g.restore();
   }
   g.globalCompositeOperation = 'source-over';
-  g.strokeStyle = 'rgba(190,235,255,.07)'; g.lineWidth = 1; // Dreiecks-Netz
+  g.strokeStyle = `rgba(${P.net},.07)`; g.lineWidth = 1; // Dreiecks-Netz
   const step = 70;
   for (const ang of [0, Math.PI / 3, -Math.PI / 3]) {
     g.save(); g.translate(W / 2, H / 2); g.rotate(ang);
@@ -157,7 +161,7 @@ function crystalTexture() {
     g.restore();
   }
   const fade = g.createRadialGradient(W * 0.48, H * 0.45, W * 0.16, W * 0.48, H * 0.45, W * 0.55);
-  fade.addColorStop(0, 'rgba(8,40,150,0)'); fade.addColorStop(1, 'rgba(8,40,150,.55)');
+  fade.addColorStop(0, `rgba(${P.fade},0)`); fade.addColorStop(1, `rgba(${P.fade},.55)`);
   g.fillStyle = fade; g.fillRect(0, 0, W, H);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -166,11 +170,28 @@ function crystalTexture() {
 const PEDS = [ // x, z, Radius-Faktor
   [0, 0, 0.40], [-0.80, -1.32, 0.37], [0.71, -1.43, 0.37], [1.51, -2.16, 0.37],
 ];
+// Bäume, Geschenke, Schneehaufen: [Bildschirm-x, Entfernung zur Kamera, Größe]
+const TREES = [[560, 13, 0.50], [720, 15, 0.42], [1260, 14.5, 0.50], [1440, 12, 0.48], [1750, 13.5, 0.62]];
+const GIFTS = [[610, 11.6, 0.5], [665, 12.2, 0.4], [1340, 11.4, 0.45], [1500, 11, 0.5]];
+const MOUNDS = [[470, 13, 0.35], [820, 15, 0.45], [1330, 13.5, 0.4], [1660, 12.5, 0.35]];
+function placeXmas(s) {
+  const deco = s.children.filter((o) => !o.userData.placed);
+  const groups = (type, test) => deco.filter((o) => o.isGroup && o.children[0]?.geometry?.type === type && test(o.children[0].geometry.parameters));
+  const put = (objs, spots) => objs.forEach((o, i) => {
+    o.visible = i < spots.length; if (!o.visible) return;
+    const [sx, d, k] = spots[i]; o.position.set(((sx - 960) * d) / 2540, 0.19, 6.77 - d); o.scale.multiplyScalar(k / o.scale.x); o.userData.placed = true;
+  });
+  put(groups('CylinderGeometry', (p) => p.radiusTop === 0.18), TREES);
+  put(groups('BoxGeometry', () => true), GIFTS);
+  const mounds = deco.filter((o) => o.isMesh && o.geometry?.type === 'SphereGeometry');
+  mounds.forEach((o, i) => { o.visible = i < MOUNDS.length; if (!o.visible) return; const [sx, d, k] = MOUNDS[i]; o.position.set(((sx - 960) * d) / 2540, 0.19, 6.77 - d); o.scale.set(k, k * 0.45, k); });
+}
 const SLOTS = [[-0.787, 1.27, -1.32], [0.688, 1.26, -1.43], [1.49, 1.2, -2.16]];
 function paintScene(L) {
-  const s = L.scene; if (!s || L.xmas) return; // Winter-Theme (?xmas=1) behält seine eigene Szene
-  const tex = crystalTexture(); if (tex) s.background = tex;
-  if (s.fog) { s.fog.color.set(0x2a78c8); s.fog.near = 7; s.fog.far = 18; }
+  const s = L.scene; if (!s) return;
+  const P = L.xmas ? PALETTE.red : PALETTE.blue;
+  const tex = crystalTexture(P); if (tex) s.background = tex;
+  if (s.fog) { s.fog.color.set(P.fog); s.fog.near = L.xmas ? 11 : 7; s.fog.far = L.xmas ? 28 : 18; }
 
   L.cam.fov = 24; L.cam.position.set(0, 1.58, 6.77); L.cam.rotation.set(0, 0, 0);
   L.cam.setViewOffset(1, 1, 0, 96 / 1080, 1, 1); // Bildmitte nach oben schieben, ohne die Kamera zu kippen
@@ -181,28 +202,28 @@ function paintScene(L) {
     const [x, z, k] = PEDS[i]; const main = i === 0, lit = i < 2;
     grp.position.set(x, 0.23 - 0.23 * 0.16, z); grp.scale.set(k, 0.16, k);
     const [base, ring, top] = grp.children;
-    base.material.color.set(0x8fa6b8);
-    ring.material.color.set(lit ? 0xd8f6ff : 0x8fb8d8); ring.scale.setScalar(1.18);
+    base.material.color.set(P.base);
+    ring.material.color.set(lit ? P.ring : P.ringDim); ring.scale.setScalar(1.18);
     top.scale.setScalar(1.18);
-    top.material.color.set(main ? 0xbdf4ff : lit ? 0xd8fbff : 0x3f88b8); top.material.transparent = true; top.material.opacity = lit ? 0.95 : 0.75;
+    top.material.color.set(main ? P.main : lit ? P.side : P.empty); top.material.transparent = true; top.material.opacity = lit ? 0.95 : 0.75;
   });
   SLOTS.forEach((p, i) => L.slots[i].set(...p));
 
   s.traverse((o) => {
     const p = o.geometry?.parameters; if (!o.isMesh || !p) return;
-    if (o.geometry.type === 'CircleGeometry' && p.radius === 30) { o.material.color.set(0x4a78a8); o.scale.setScalar(0.3); o.position.y = 0.19; }
+    if (o.geometry.type === 'CircleGeometry' && p.radius === 30) { o.material.color.set(P.floor); o.scale.setScalar(0.3); o.position.y = 0.19; }
     if (p.radiusTop === 0.9 && p.height === 7) { o.position.set(PEDS[1][0], 1.0, PEDS[1][1]); o.scale.set(0.40, 0.23, 0.40); o.material.opacity = 0.32; } // Lichtsäule links
   });
   // Charakter neutral ausleuchten, damit das blaue Umfeld die Skin-Farben nicht schluckt
   s.children.filter((o) => o.isPointLight).forEach((o) => { o.intensity = 1.2; });
   const fill = new THREE.DirectionalLight(0xfff1e0, 1.7); fill.position.set(1.5, 2.5, 5); s.add(fill);
   s.children.filter((o) => o.isHemisphereLight).forEach((o) => { o.color.set(0xdcecff); o.groundColor.set(0x4a5a80); });
-  if (L.parts) { L.parts.material.opacity = 0.5; L.parts.material.size = 0.025; }
+  if (L.parts) { L.parts.material.opacity = L.xmas ? 0.85 : 0.5; L.parts.material.size = L.xmas ? 0.045 : 0.025; } // im Dezember: Schneeflocken
+  if (L.xmas) placeXmas(s);
 }
 
 /* ---------- linkes Panel neu aufbauen (IDs bleiben erhalten) ---------- */
 const HEX = ['gold', '+2k', '+2k', '+2k', '+4k', '+2k', '+2k', '+2k', '+2k', '+4k'];
-const MISSIONS = [['Discover Named Locations', 10], ['Eliminations at Lazy Lake or Misty Meadows', 3], ['Discover Landmarks', 10]];
 function buildLeft(el) {
   const left = el.querySelector('.lb-left'); if (!left || left.dataset.skinned) return;
   const season = (left.querySelector('.season')?.textContent || 'SEASON 1').split('·')[0].trim().toUpperCase();
@@ -215,12 +236,13 @@ function buildLeft(el) {
     <div><div class="lp-t">MEDAL PUNCHCARD</div><div class="lp-s">3H 11M</div>
       <div class="lp-hex">${HEX.map((h) => h === 'gold' ? '<div class="hx gold"><span>✔</span></div>' : `<div class="hx"><span>${h}<br>XP</span></div>`).join('')}</div></div>
     <div><div class="lp-t">XP MISSIONS</div><div class="lp-s">NEW WORLD</div>
-      <div class="lp-ms">${MISSIONS.map(([t, n]) => `<div class="ms"><div class="mt">${t}</div><div class="mb"><i></i><b>0 / ${n}</b></div></div>`).join('')}</div></div>`;
+      <div class="lp-ms">${CHALLENGES.map((c) => `<div class="ms" data-ch="${c.id}"><div class="mt" title="${c.name}">${c.name}</div><div class="mb"><i><u></u></i><b>0 / ${c.goal}</b></div></div>`).join('')}</div></div>`;
 }
 
 function hook(L) {
   const el = L.el;
   buildLeft(el);
+  L.refreshProfile();
   // Tab-Namen wie im Original
   const names = { LOBBY: 'PLAY', LEADERBOARDS: 'COMPETE', PROFILE: 'CAREER' };
   el.querySelectorAll('.tab').forEach((b) => { const n = names[b.dataset.tab]; if (n && b.firstChild?.nodeType === 3) b.firstChild.nodeValue = n; });
@@ -237,6 +259,11 @@ function hook(L) {
   const sync = () => { const nm = el.querySelector('.lb-name .nm'), lv = el.querySelector('#lb-level'); if (nm && lv) nm.dataset.lv = lv.textContent; };
   sync(); setInterval(sync, 800);
   paintScene(L);
+  if (L.xmas) { // Weihnachtsmütze flacher, damit sie nicht in den Spielernamen ragt
+    const hat = L.santaHat.bind(L), flat = (av) => av.headG.children.at(-1).scale.set(1, 0.6, 1);
+    L.santaHat = (av) => { hat(av); flat(av); };
+    flat(L.avatar);
+  }
   console.info('[LobbySkin] ready');
 }
 

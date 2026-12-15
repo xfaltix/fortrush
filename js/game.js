@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { trackChest, trackElimination, trackLocation } from './challenges.js';
 import { WEAPONS, CONSUMABLES, RARITY, LOOT_WEAPONS, RARITY_WEIGHT, MAT_HP, HALF, BUS_HEIGHT, GRAVITY, BOT_NAMES, SKINS, TILE, WALL_H, MAP_SIZE } from './config.js';
 import { mulberry32, clamp, lerp, angDiff, raySphere, rayCylinder } from './util.js';
 import { Avatar, EMOTES } from './character.js';
@@ -247,6 +248,7 @@ export class Match {
     if (byNet) { SFX.sfxChestOpen(ch.mesh.position); return; }
     SFX.sfxChestOpen();
     send('chest', ch.id);
+    trackChest(this);
     const r = Math.random;
     const w = rollWeapon(r, 1, 0.4);
     const list = [w, { kind: 'ammo', type: ammoFor(w.type), rarity: 0, qty: AMMO_GIVE[ammoFor(w.type)] * 3 }, rollConsumable(r), { kind: 'mat', type: 'wood', rarity: 0, qty: 30 }];
@@ -415,7 +417,7 @@ export class Match {
     // drops
     if (authoritative) this.dropOnDeath(v);
     if (authoritative && k && k.isBot && k !== v && Math.random() < 0.35) { k.emoteId = EMOTES[Math.floor(Math.random() * 4)].id; k.emoteUntil = this.mt + 3 + Math.random() * 2; }
-    if (k && k.isLocal && v !== k) { this.stats.kills++; this.sprites.onKill(); this.hud.elimBanner(v.name); SFX.sfxElim(); }
+    if (k && k.isLocal && v !== k) { this.stats.kills++; this.sprites.onKill(); this.hud.elimBanner(v.name); SFX.sfxElim(); trackElimination(this, v); }
     if (v.isLocal) this.onLocalDeath(k);
     this.checkEnd();
   }
@@ -1530,6 +1532,7 @@ export class Match {
     this.bus.visible = mt < this.busDur + 2;
     if (this.bus.visible && this.bus.userData.update) this.bus.userData.update(t, dt);
     this.updateLocal(dt);
+    trackLocation(this);
     if (this.isHost) this.updateBots(dt);
     this.updateRemote(dt);
     this.updateCamera(dt);

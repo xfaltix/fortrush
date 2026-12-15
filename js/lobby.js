@@ -7,6 +7,7 @@ import { ICON } from './icons.js';
 import * as ACC from './account.js';
 import * as SFX from './audio.js';
 import { esc } from './game.js';
+import { CHALLENGES, CHALLENGE_XP, progress } from './challenges.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 
@@ -43,6 +44,7 @@ export class Lobby {
 
   useAccount({ id, data }) {
     this.user = id;
+    this.profile.ch = {}; // Missionen gehören zum Konto, nicht zum Gast davor
     Object.assign(this.profile, data);
     $('#lb-pname', this.el).textContent = this.profile.name;
     $('#lb-account', this.el).textContent = 'Logout';
@@ -74,7 +76,7 @@ export class Lobby {
     ACC.logout();
     this.user = null;
     this.guest = false;
-    Object.assign(this.profile, { name: 'Player' + Math.floor(1000 + Math.random() * 9000), skin: 0, level: 1, xp: 0, wins: 0, matches: 0, kills: 0 });
+    Object.assign(this.profile, { name: 'Player' + Math.floor(1000 + Math.random() * 9000), skin: 0, level: 1, xp: 0, wins: 0, matches: 0, kills: 0, ch: {} });
     $('#lb-pname', this.el).textContent = this.profile.name;
     $('#lb-account', this.el).textContent = 'Login';
     this.tab('LOBBY');
@@ -279,7 +281,7 @@ export class Lobby {
     } else if (t === 'PROFILE' || t === 'LEADERBOARDS') {
       h = `<h2>${t}</h2><div class="statsgrid"><div><b>${pr.wins}</b><span>Wins</span></div><div><b>${pr.matches}</b><span>Matches</span></div><div><b>${pr.kills}</b><span>Eliminations</span></div><div><b>${pr.level}</b><span>Level</span></div></div><p class="sub">Name: <b>${esc(pr.name)}</b> — click your name in the lobby to change it.</p>`;
     } else if (t === 'CHALLENGES' || t === 'BATTLE PASS') {
-      h = `<h2>${t}</h2><div class="chlist">${[['Outlive Opponents', 300], ['Deal damage with Assault Rifles', 500], ['Search chests in Tilted Towers', 7], ['Eliminate opponents in Retail Row', 3], ['Land at Lonely Lodge', 1], ['Build structures', 250]].map(([n, m]) => `<div class="chi"><span>${n}</span><div class="xpbar"><i style="width:0%"></i></div><b>0 / ${m}</b><span class="st">${ICON.star}</span><b>5</b></div>`).join('')}</div>`;
+      h = `<h2>${t}</h2><div class="chlist">${CHALLENGES.map((c) => `<div class="chi"><span>${c.name}</span><div class="xpbar"><i style="width:${(progress(pr, c) / c.goal) * 100}%"></i></div><b>${progress(pr, c)} / ${c.goal}</b><span class="st">${ICON.star}</span><b>${CHALLENGE_XP} XP</b></div>`).join('')}</div>`;
     } else h = `<h2>${t}</h2><p class="sub">Currently unavailable.</p>`;
     p.innerHTML = `<div class="pin">${h}</div>`;
     p.classList.add('on');
@@ -329,6 +331,11 @@ export class Lobby {
     $('#lb-level', this.el).textContent = p.level;
     $('#lb-xp', this.el).textContent = p.xp;
     $('#lb-xpbar', this.el).style.width = p.xp + '%';
+    this.el.querySelectorAll('[data-ch]').forEach((row) => {
+      const c = CHALLENGES.find((x) => x.id === row.dataset.ch), n = progress(p, c);
+      row.querySelector('b').textContent = `${n} / ${c.goal}`;
+      row.querySelector('u').style.width = (n / c.goal) * 100 + '%';
+    });
   }
   addXp(n) {
     const p = this.profile;
