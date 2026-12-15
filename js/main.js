@@ -1,3 +1,4 @@
+import './friends.js';
 import * as THREE from 'three';
 import { makeTextures } from './textures.js';
 import { World } from './world.js';
