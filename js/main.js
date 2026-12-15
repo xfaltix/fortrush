@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { makeTextures } from './textures.js';
 import { World } from './world.js';
 import { Atmosphere } from './atmosphere.js';
+import { CHAR } from './charmesh.js';
 import { Match } from './game.js';
 import { HUD } from './hud.js';
 import { Lobby } from './lobby.js';
@@ -95,6 +96,9 @@ app.render = (sc = scene, cam = camera) => {
   // Lobby behält ihren bisherigen Look, nur das Match nutzt Tageszeit-Werte
   const G = sc === scene && app.atmo ? app.atmo.grade : LOBBY_GRADE;
   renderer.toneMappingExposure = G.exp;
+  // Umrisslicht der Figuren: in der Lobby fest, im Match passend zum Himmel
+  if (G === LOBBY_GRADE) { CHAR.uRim.value = 0.3; CHAR.uRimCol.value.setRGB(0.7, 0.8, 1); }
+  else { CHAR.uRim.value = 0.22 + 0.12 * G.night; CHAR.uRimCol.value.copy(G.sky).multiplyScalar(0.8 + 0.9 * G.night); }
   if (gradePass) { const u = gradePass.uniforms; u.sat.value = G.sat; u.contrast.value = G.con; u.vig.value = G === LOBBY_GRADE ? 0.32 : 0.24; u.lift.value.set(0, 0.004, 0.012).multiplyScalar(G === LOBBY_GRADE ? 1 : 0.25 * G.light); }
   if (usePost) { renderPass.scene = sc; renderPass.camera = cam; composer.render(); }
   else renderer.render(sc, cam);

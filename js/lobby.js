@@ -199,7 +199,7 @@ export class Lobby {
     const brim = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.04, 8, 20), white); brim.rotation.x = Math.PI / 2;
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), white); ball.position.set(0, 0.33, 0.13);
     hat.add(cone, brim, ball);
-    hat.position.set(0, 0.27, 0.01);
+    hat.position.set(0, 0.222, 0.016); hat.rotation.x = 0.1; hat.scale.setScalar(0.8); // sitzt auf dem neuen Kopf
     av.headG.add(hat);
   }
 

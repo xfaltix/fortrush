@@ -105,9 +105,8 @@ export class Grass {
           float gust = textureLod(uNoise, wp * 0.012 - uTime * vec2(0.045, 0.02), 0.0).g;
           float sway = (gust - 0.35) * 0.42 + sin(uTime * 2.6 + wp.x * 0.7 + wp.y * 0.5) * 0.045; q.xz += vec2(0.9, 0.4) * sway * aK * aK * s;
           vec3 transformed = vec3(wp.x, ground(wp) - 0.03, wp.y) + q;
-          // unten wie der Boden, oben heller und gelblicher; vereinzelt Blüten
+          // unten wie der Boden, oben heller und gelblicher
           vec3 root = gc.rgb * 0.62 * mk.a, tip = gc.rgb * vec3(1.42, 1.4, 1.1) * (0.82 + 0.4 * aR.w) * (0.75 + 0.5 * gust);
-          if (aR.w > 0.988 && aK > 0.9 && nb > 0.5) tip = aR.z > 0.4 ? vec3(0.9, 0.85, 0.75) : aR.z > 0.2 ? vec3(0.9, 0.6, 0.06) : vec3(0.5, 0.28, 0.75);
           vCol = mix(root, tip, aK);`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec3 vCol;')
         .replace('#include <map_fragment>', 'diffuseColor.rgb = vCol;').replace('#include <normal_fragment_begin>', SOFT_NORMAL);

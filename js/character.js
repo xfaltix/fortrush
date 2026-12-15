@@ -1,60 +1,18 @@
 import * as THREE from 'three';
 import { makeWeaponModel, makeGlider } from './models.js';
 import { SKINS } from './config.js';
+import { BONES, JOINT, characterAssets } from './charmesh.js';
 
-// Stylised, rounded hero rig (Fortnite-like proportions) built from primitives.
-// Joints: hips > spine > neck/head, shoulders > elbows > hands, hips > thighs > knees > feet.
+// Animiertes Skelett. Das Aussehen (Körper, Gesicht, Kleidung) kommt aus charmesh.js.
+// Gelenke: hips > spine > head, shoulders > elbows > hands, hips > thighs > knees > feet.
 
-const mats = new Map();
-function S(c, rough = 0.72) {
-  const k = c + ':' + rough;
-  if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: 0 }));
-  return mats.get(k);
-}
-function part(geo, color, parent, x, y, z, rough) {
-  const m = new THREE.Mesh(geo, S(color, rough));
-  m.position.set(x, y, z); m.castShadow = true;
-  parent.add(m);
-  return m;
-}
-const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10);
-const G = {
-  pelvis: (() => { const g = cap(0.13, 0.16); g.rotateZ(Math.PI / 2); g.scale(1, 1, 0.78); return g; })(),
-  torso: (() => { const g = cap(0.2, 0.24); g.scale(1.12, 1, 0.66); return g; })(),
-  chest: (() => { const g = cap(0.205, 0.1); g.scale(1.14, 0.8, 0.7); return g; })(),
-  belt: new THREE.CylinderGeometry(0.205, 0.2, 0.07, 14).scale(1, 1, 0.75),
-  buckle: new THREE.BoxGeometry(0.07, 0.05, 0.02),
-  neck: new THREE.CylinderGeometry(0.055, 0.065, 0.1, 8),
-  head: new THREE.SphereGeometry(0.165, 18, 14).scale(0.94, 1.08, 1),
-  eye: new THREE.SphereGeometry(0.026, 8, 6).scale(0.8, 1.3, 0.45),
-  glint: new THREE.SphereGeometry(0.008, 4, 3),
-  brow: new THREE.BoxGeometry(0.06, 0.013, 0.02),
-  mouth: new THREE.BoxGeometry(0.055, 0.011, 0.01),
-  nose: new THREE.SphereGeometry(0.022, 6, 5),
-  ear: new THREE.SphereGeometry(0.03, 6, 5).scale(0.5, 1, 0.8),
-  hairCap: new THREE.SphereGeometry(0.178, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
-  hairBack: (() => { const g = cap(0.11, 0.18); g.scale(1.3, 1, 0.7); return g; })(),
-  pony: cap(0.05, 0.16),
-  spike: new THREE.ConeGeometry(0.05, 0.12, 5),
-  helmet: new THREE.SphereGeometry(0.2, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 0.95, 1.05),
-  visor: new THREE.TorusGeometry(0.2, 0.018, 4, 18, Math.PI),
-  hood: new THREE.SphereGeometry(0.2, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62).scale(1.02, 1.08, 1.08),
-  upper: cap(0.068, 0.17),
-  fore: cap(0.06, 0.15),
-  hand: new THREE.SphereGeometry(0.062, 10, 8).scale(0.9, 1.05, 0.8),
-  thigh: cap(0.088, 0.24),
-  shin: cap(0.074, 0.24),
-  boot: (() => { const g = cap(0.075, 0.12); g.rotateX(Math.PI / 2); g.scale(1.05, 0.75, 1); return g; })(),
-  pack: (() => { const g = cap(0.14, 0.14); g.scale(1.15, 1, 0.55); return g; })(),
-  packFlap: new THREE.BoxGeometry(0.26, 0.08, 0.06),
-  strap: new THREE.TorusGeometry(0.2, 0.02, 4, 14, Math.PI),
-  wing: (() => { const g = new THREE.ConeGeometry(0.12, 0.42, 3); g.rotateZ(Math.PI / 2); g.scale(1, 1, 0.25); return g; })(),
-  cape: new THREE.PlaneGeometry(0.42, 0.7, 1, 4).translate(0, -0.35, 0),
+// wo die Hände die Waffe greifen (Waffen-Koordinaten): [rechts, links]
+const GRIP = {
+  ar: [[0, -0.09, 0.1], [0, 0.015, -0.36]], scar: [[0, -0.1, 0.09], [0, -0.02, -0.4]], pump: [[0, -0.06, 0.08], [0, -0.04, -0.3]], smg: [[0, -0.08, 0.1], [0, -0.05, -0.24]],
+  pistol: [[0, -0.06, 0.07], [-0.025, -0.09, 0.05]], knockback: [[0, -0.08, 0.05], [-0.025, -0.11, 0.03]], ak47: [[0, -0.07, 0.04], [0, 0, -0.42]], famas: [[0, -0.08, -0.07], [0, -0.02, -0.3]],
+  sniper: [[0, -0.04, 0.16], [0, -0.05, -0.34]], zapotron: [[0, -0.04, 0.16], [0, -0.05, -0.34]], pickaxe: [[0, 0.06, 0], null],
 };
-
-// hair / head-gear style per skin index
-const STYLE = ['helmet', 'short', 'pony', 'helmet', 'spiky', 'long', 'hood', 'bald'];
-const BLING = ['pack', 'pack', 'wings', 'pack', 'cape', 'wings', 'cape', 'pack'];
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _T = new THREE.Vector3(), _M = new THREE.Matrix4();
 
 // pose helpers
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -77,73 +35,25 @@ export class Avatar {
     this.root = new THREE.Group();
     this.body = new THREE.Group();
     this.root.add(this.body);
-    const b = this.body;
-    const glove = s.glove ?? 0x2a2a2a, bootC = s.boots ?? 0x2a2420;
-    // hips
-    this.hips = new THREE.Group(); this.hips.position.y = 0.92; b.add(this.hips);
-    part(G.pelvis, s.pants, this.hips, 0, 0.02, 0);
-    part(G.belt, 0x2a2018, this.hips, 0, 0.1, 0);
-    part(G.buckle, 0xd8c070, this.hips, 0, 0.1, -0.152, 0.35);
-    // spine / torso
-    this.spine = new THREE.Group(); this.spine.position.y = 0.1; this.hips.add(this.spine);
-    this.torsoG = this.spine; // compat
-    part(G.torso, s.top, this.spine, 0, 0.24, 0);
-    part(G.chest, s.top, this.spine, 0, 0.4, -0.005);
-    const strap = part(G.strap, s.accent, this.spine, 0, 0.3, 0); strap.rotation.set(Math.PI / 2, 0, 0.5); strap.scale.set(1.1, 0.72, 1);
-    // back bling
-    const bl = BLING[this.skinIdx];
-    this.bling = new THREE.Group(); this.bling.position.set(0, 0.32, 0.17); this.spine.add(this.bling);
-    if (bl === 'pack') { part(G.pack, s.pack ?? 0x4a4a3a, this.bling, 0, 0, 0.02); part(G.packFlap, s.accent, this.bling, 0, 0.12, 0.06); }
-    else if (bl === 'wings') { for (const sx of [-1, 1]) { const w = part(G.wing, s.accent, this.bling, sx * 0.2, 0.08, 0.04, 0.4); w.rotation.set(0, 0, sx * 0.5); w.scale.x = sx; } }
-    else { this.cape = new THREE.Mesh(G.cape, new THREE.MeshStandardMaterial({ color: s.accent, roughness: 0.8, side: THREE.DoubleSide })); this.cape.position.set(0, 0.2, 0.02); this.cape.castShadow = true; this.bling.add(this.cape); }
-    // neck + head
-    part(G.neck, s.skin, this.spine, 0, 0.58, 0);
-    this.headG = new THREE.Group(); this.headG.position.y = 0.62; this.spine.add(this.headG);
-    part(G.head, s.skin, this.headG, 0, 0.14, 0, 0.6);
-    part(G.nose, s.skin, this.headG, 0, 0.11, -0.163, 0.6);
-    for (const sx of [-1, 1]) {
-      part(G.ear, s.skin, this.headG, sx * 0.158, 0.13, 0.01, 0.6);
-      part(G.eye, 0x16120f, this.headG, sx * 0.058, 0.155, -0.146, 0.2);
-      part(G.glint, 0xffffff, this.headG, sx * 0.058 + 0.008, 0.167, -0.157, 0.2);
-      const br = part(G.brow, s.hair, this.headG, sx * 0.062, 0.205, -0.148); br.rotation.z = sx * -0.12;
-    }
-    this.mouth = part(G.mouth, 0x5a2a22, this.headG, 0, 0.055, -0.155);
-    const st = STYLE[this.skinIdx];
-    if (st === 'helmet') {
-      part(G.helmet, s.helmet ?? 0x4b5a32, this.headG, 0, 0.17, 0, 0.6);
-      const v = part(G.visor, s.accent, this.headG, 0, 0.19, 0, 0.5); v.rotation.set(-Math.PI / 2, 0, 0); v.scale.set(1, 1.05, 1);
-    } else if (st === 'hood') {
-      part(G.hood, s.helmet ?? 0x20202a, this.headG, 0, 0.13, 0.025, 0.85);
-    } else if (st !== 'bald') {
-      part(G.hairCap, s.hair, this.headG, 0, 0.16, 0.012, 0.85);
-      if (st === 'long') part(G.hairBack, s.hair, this.headG, 0, 0.06, 0.08, 0.85);
-      if (st === 'pony') { const p = part(G.pony, s.hair, this.headG, 0, 0.12, 0.2, 0.85); p.rotation.x = 0.5; this.pony = p; }
-      if (st === 'spiky') for (let i = 0; i < 5; i++) { const sp = part(G.spike, s.hair, this.headG, (i - 2) * 0.055, 0.3 - Math.abs(i - 2) * 0.02, 0.0, 0.85); sp.rotation.set(-0.3, 0, (i - 2) * -0.25); }
-    }
-    // arms: shoulder > elbow > hand
-    const mkArm = (sx) => {
-      const sh = new THREE.Group(); sh.position.set(sx * 0.27, 0.5, 0); this.spine.add(sh);
-      part(G.upper, s.top, sh, 0, -0.13, 0);
-      const el = new THREE.Group(); el.position.y = -0.28; sh.add(el);
-      part(G.fore, s.sleeve ?? s.skin, el, 0, -0.11, 0);
-      const hd = new THREE.Group(); hd.position.y = -0.25; el.add(hd);
-      part(G.hand, glove, hd, 0, -0.02, 0);
-      return [sh, el, hd];
-    };
-    [this.armL, this.elbowL, this.handL] = mkArm(-1);
-    [this.armR, this.elbowR, this.handR] = mkArm(1);
-    // legs: hip > knee > foot
-    const mkLeg = (sx) => {
-      const th = new THREE.Group(); th.position.set(sx * 0.105, -0.02, 0); this.hips.add(th);
-      part(G.thigh, s.pants, th, 0, -0.2, 0);
-      const kn = new THREE.Group(); kn.position.y = -0.42; th.add(kn);
-      part(G.shin, s.pants, kn, 0, -0.18, 0);
-      const ft = new THREE.Group(); ft.position.y = -0.41; kn.add(ft);
-      part(G.boot, bootC, ft, 0, -0.02, -0.04, 0.6);
-      return [th, kn, ft];
-    };
-    [this.legL, this.kneeL, this.footL] = mkLeg(-1);
-    [this.legR, this.kneeR, this.footR] = mkLeg(1);
+    const A = characterAssets(this.skinIdx, s), jx = A.look.fem ? 0.245 : 0.27;
+    const bone = (parent, x, y, z) => { const o = new THREE.Bone(); o.position.set(x, y, z); parent.add(o); return o; };
+    this.hips = bone(this.body, 0, 0.92, 0);
+    this.spine = this.torsoG = bone(this.hips, 0, 0.1, 0);
+    this.headG = bone(this.spine, 0, 0.62, 0);
+    this.lids = bone(this.headG, ...JOINT.lids);
+    this.mouth = new THREE.Object3D();
+    const arm = (sx) => { const sh = bone(this.spine, sx * jx, 0.5, 0), el = bone(sh, 0, -0.28, 0); return [sh, el, bone(el, 0, -0.25, 0)]; };
+    const leg = (sx) => { const th = bone(this.hips, sx * 0.105, -0.02, 0), kn = bone(th, 0, -0.42, 0); return [th, kn, bone(kn, 0, -0.41, 0)]; };
+    [this.armL, this.elbowL, this.handL] = arm(-1); [this.armR, this.elbowR, this.handR] = arm(1);
+    [this.legL, this.kneeL, this.footL] = leg(-1); [this.legR, this.kneeR, this.footR] = leg(1);
+    this.ponyB = bone(this.headG, ...JOINT.pony); this.capeB = bone(this.spine, 0, 0.5, 0.14);
+    this.cape = A.look.back === 'cape' ? { rotation: { x: 0 } } : null; this.pony = A.look.hairStyle === 'braid' ? { rotation: { x: 0 } } : null;
+    const by = { hips: this.hips, spine: this.spine, head: this.headG, armL: this.armL, elbowL: this.elbowL, handL: this.handL, armR: this.armR, elbowR: this.elbowR, handR: this.handR, legL: this.legL, kneeL: this.kneeL, footL: this.footL, legR: this.legR, kneeR: this.kneeR, footR: this.footR, lids: this.lids, pony: this.ponyB, cape: this.capeB };
+    this.root.updateMatrixWorld(true);
+    this.skeleton = new THREE.Skeleton(BONES.map((n) => by[n]));
+    // nah: voller Detailgrad, ab 22 m die vereinfachte Figur
+    const lod = new THREE.LOD(), mk = (geo) => { const m = new THREE.SkinnedMesh(geo, A.material); m.bind(this.skeleton, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.9); m.castShadow = m.receiveShadow = true; return m; };
+    lod.addLevel(mk(A.near), 0); lod.addLevel(mk(A.far), 22, 0.1); lod.addLevel(mk(A.tiny), 60, 0.1); this.body.add(lod);
     // weapon pivot in front of the chest
     this.gunPivot = new THREE.Group(); this.gunPivot.position.set(0.18, 0.42, -0.25); this.spine.add(this.gunPivot);
     this.glider = makeGlider([0xff7a30, 0x30a0ff, 0xffd030, 0xe040a0, 0x40e080, 0xff4060, 0x8050ff, 0xffffff][this.skinIdx % 8]);
@@ -158,7 +68,6 @@ export class Avatar {
     this.wasAir = false;
     this.emote = null; this.emoteT = 0;
     this.blink = 2 + Math.random() * 3;
-    this.eyes = this.headG.children.filter((c) => c.geometry === G.eye);
   }
 
   setWeapon(type, rarity) {
@@ -172,6 +81,25 @@ export class Avatar {
     this.weaponType = type;
     if (type === 'pickaxe') { this.weapon.rotation.set(-0.3, 0, 0); this.weapon.position.set(0.05, -0.25, 0.1); }
     this.gunPivot.add(this.weapon);
+  }
+
+  // Arm so beugen, dass die Handfläche den Punkt t (Wirbelsäulen-Koordinaten) erreicht; Ellbogen zeigt nach unten-außen
+  reach(side, t) {
+    const sh = side < 0 ? this.armL : this.armR, el = side < 0 ? this.elbowL : this.elbowR, A = 0.28, B = 0.305;
+    _a.copy(t).sub(sh.position); const d = clamp(_a.length(), 0.12, A + B - 0.004); _a.normalize();
+    const ca = clamp((A * A + d * d - B * B) / (2 * A * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
+    _b.set(side * 0.55, -1, 0.15); _b.addScaledVector(_a, -_b.dot(_a)).normalize();
+    _b.multiplyScalar(sa * A).addScaledVector(_a, ca * A); // Ellbogen relativ zur Schulter
+    _y.copy(_b).normalize().negate(); _x.copy(_a).multiplyScalar(d).sub(_b).normalize(); // Unterarm-Richtung
+    const bend = Math.acos(clamp(-_x.dot(_y), -1, 1));
+    _z.copy(_x).addScaledVector(_y, -_x.dot(_y)); if (_z.lengthSq() < 1e-8) _z.set(0, 0, -1); _z.normalize().negate(); _x.copy(_y).cross(_z);
+    sh.quaternion.setFromRotationMatrix(_M.makeBasis(_x, _y, _z)); el.rotation.set(bend, 0, 0);
+  }
+  holdWeapon(reload) {
+    const w = this.weapon, g = GRIP[this.weaponType]; if (!w || !g || !this.gunPivot.visible) return;
+    this.gunPivot.updateMatrix(); w.updateMatrix(); _M.multiplyMatrices(this.gunPivot.matrix, w.matrix); const m = _M.clone();
+    this.reach(1, _T.set(...g[0]).applyMatrix4(m));
+    if (g[1]) { _T.set(...g[1]); if (reload) { const k = Math.sin(this.t * 9) * 0.5 + 0.5; _T.set(-0.03, -0.16 - k * 0.14, -0.1 + k * 0.1); } this.reach(-1, _T.applyMatrix4(m)); }
   }
 
   hit() { this.flash = 0.12; }
@@ -191,12 +119,25 @@ export class Avatar {
     this.hips.position.set(0, 0.92, 0);
     this.spine.scale.set(1, 1, 1);
     if (this.mouth) this.mouth.scale.set(1, 1, 1);
-    this.armL.rotation.z = 0.12; this.armR.rotation.z = -0.12;
+    this.armL.rotation.z = -0.1; this.armR.rotation.z = 0.1;
     this.elbowL.rotation.x = 0.15; this.elbowR.rotation.x = 0.15;
   }
 
   // st: {speed, air, phase, pitch, crouch, building, dive, reload, emote, idle}
   update(dt, st) {
+    this.pose(dt, st);
+    const em = this.emote && this.emote.id, out = (...j) => { for (const b of j) b.rotation.z = -b.rotation.z; };
+    if (st.phase === 'sky' || st.phase === 'glide') out(this.armL, this.armR, this.elbowL, this.elbowR, this.legL, this.legR);
+    else if (em === 'dance') out(this.armL, this.armR, this.legL, this.legR);
+    else if (em === 'wave') out(this.armL, this.armR, this.elbowR);
+    else if (em === 'takel') out(this.armR);
+    else if (em === 'floss') { this.armL.rotation.z -= 0.7; this.armR.rotation.z += 0.7; this.legL.rotation.z -= 0.16; this.legR.rotation.z += 0.16; }
+    if (!em && !st.unarmed && !st.building && !st.mantle && st.phase !== 'sky' && st.phase !== 'glide') this.holdWeapon(st.reload);
+    // Umhang und Zopf schwingen vom Körper weg
+    if (this.cape) this.capeB.rotation.x = -Math.min(1.1, this.cape.rotation.x * 0.8) + (st.crouch ? 0.2 : 0);
+    if (this.pony) this.ponyB.rotation.x = -(this.pony.rotation.x - 0.5);
+  }
+  pose(dt, st) {
     this.t += dt;
     const sp = clamp(st.speed / 7, 0, 1.3);
     this.ph += dt * (4 + st.speed * 1.15);
@@ -209,9 +150,8 @@ export class Avatar {
     this.wasAir = !!st.air || st.phase === 'glide';
     // blink
     this.blink -= dt;
-    const bl = this.blink < 0.12 ? 0.15 : 1;
+    this.lids.rotation.x = this.blink < 0.12 ? -0.62 * Math.sin((clamp(this.blink, 0, 0.12) / 0.12) * Math.PI) : 0;
     if (this.blink < 0) this.blink = 2 + Math.random() * 4;
-    for (const e of this.eyes) e.scale.y = bl;
     this.rest();
     const isPick = this.weaponType === 'pickaxe';
     const breath = Math.sin(this.t * 2.2);
@@ -266,12 +206,12 @@ export class Avatar {
       this.footL.rotation.x = 0.3; this.footR.rotation.x = 0.4;
       this.spine.rotation.x = -0.12;
     } else if (sp > 0.05) {
-      const A = (0.55 + 0.25 * Math.min(1, sp)) * Math.min(1, sp * 1.5) * (crouch ? 0.6 : 1);
+      const A = (0.46 + 0.2 * Math.min(1, sp)) * Math.min(1, sp * 1.5) * (crouch ? 0.6 : 1);
       const tl = Math.sin(ph), tr = Math.sin(ph + Math.PI);
       this.legL.rotation.x = tl * A + crouch * 0.95;
       this.legR.rotation.x = tr * A + crouch * 0.95;
-      this.kneeL.rotation.x = -(0.15 + Math.max(0, Math.cos(ph)) * 1.1) * Math.min(1, sp * 1.4) - crouch * 1.5;
-      this.kneeR.rotation.x = -(0.15 + Math.max(0, Math.cos(ph + Math.PI)) * 1.1) * Math.min(1, sp * 1.4) - crouch * 1.5;
+      this.kneeL.rotation.x = -(0.15 + Math.max(0, Math.cos(ph)) * 1.1 + Math.max(0, -tl) * 0.55) * Math.min(1, sp * 1.4) - crouch * 1.5;
+      this.kneeR.rotation.x = -(0.15 + Math.max(0, Math.cos(ph + Math.PI)) * 1.1 + Math.max(0, -tr) * 0.55) * Math.min(1, sp * 1.4) - crouch * 1.5;
       this.footL.rotation.x = Math.max(0, -tl) * 0.4; this.footR.rotation.x = Math.max(0, -tr) * 0.4;
       this.hips.position.y = 0.92 - 0.025 * sp + Math.abs(Math.cos(ph)) * 0.05 * Math.min(1, sp) - crouch * 0.27;
       this.hips.rotation.y = Math.sin(ph) * 0.12 * Math.min(1, sp);
@@ -281,10 +221,11 @@ export class Avatar {
     } else {
       // idle stance, weight shifting
       const sway = Math.sin(this.t * 0.9) * 0.02;
-      this.legL.rotation.set(0.04 + crouch * 0.95, 0.12, 0.06); this.legR.rotation.set(-0.02 + crouch * 0.95, -0.12, -0.06);
-      this.kneeL.rotation.x = -0.08 - crouch * 1.55; this.kneeR.rotation.x = -0.05 - crouch * 1.55;
+      const ls = st.unarmed ? 1 : 0.6; this.legL.rotation.set(0.1 + crouch * 0.95, 0.3, -0.13 * ls); this.legR.rotation.set(-0.07 + crouch * 0.95, -0.34, 0.15 * ls);
+      this.footL.rotation.z = 0.1 * ls; this.footR.rotation.z = -0.12 * ls;
+      this.kneeL.rotation.x = -0.16 - crouch * 1.55; this.kneeR.rotation.x = -0.1 - crouch * 1.55;
       this.footL.rotation.x = crouch * 0.6; this.footR.rotation.x = crouch * 0.6;
-      this.hips.position.y = 0.915 + breath * 0.004 - crouch * 0.27;
+      this.hips.position.y = 0.906 + breath * 0.004 - crouch * 0.27;
       this.hips.rotation.z = sway;
       this.spine.rotation.z = -sway;
       this.spine.rotation.x = -crouch * 0.3 + breath * 0.012;
@@ -301,8 +242,8 @@ export class Avatar {
     const pitch = st.pitch || 0;
     const aSp = Math.min(1, sp);
     if (st.unarmed) {
-      this.armL.rotation.set(Math.sin(ph) * -0.7 * aSp + 0.05 + breath * 0.02, 0, 0.14); this.elbowL.rotation.x = 0.2 + aSp * 0.6;
-      this.armR.rotation.set(Math.sin(ph) * 0.7 * aSp + 0.05 - breath * 0.02, 0, -0.14); this.elbowR.rotation.x = 0.2 + aSp * 0.6;
+      const rl = 1 - aSp; this.armL.rotation.set(Math.sin(ph) * -0.7 * aSp - 0.06 * rl + breath * 0.02, 0.35 * rl, -0.24 * rl - 0.06); this.elbowL.rotation.set(0.2 + aSp * 0.6 + rl * 0.32, 0, 0.12 * rl);
+      this.armR.rotation.set(Math.sin(ph) * 0.7 * aSp - 0.06 * rl - breath * 0.02, -0.35 * rl, 0.24 * rl + 0.06); this.elbowR.rotation.set(0.2 + aSp * 0.6 + rl * 0.32, 0, -0.12 * rl);
       this.gunPivot.visible = false;
     } else if (st.building) {
       this.armR.rotation.set(1.1 + pitch * 0.6, 0, -0.15); this.elbowR.rotation.x = 0.5;
@@ -313,8 +254,8 @@ export class Avatar {
       const arc = s > 0 ? Math.sin((1 - s) * Math.PI) : 0;
       this.armR.rotation.set(0.6 + arc * 1.9, 0, -0.15); this.elbowR.rotation.x = 0.6 - arc * 0.4;
       this.armL.rotation.set(0.15 + Math.sin(ph) * 0.6 * aSp, 0, 0.15); this.elbowL.rotation.x = 0.3 + aSp * 0.5;
-      this.gunPivot.rotation.set(0.6 - arc * 1.6, 0, 0);
-      this.gunPivot.position.set(0.3, 0.1 - arc * 0.2, -0.3);
+      this.gunPivot.rotation.set(0.35 - arc * 1.7, 0, 0);
+      this.gunPivot.position.set(0.27, 0.3 + arc * 0.22, -0.4);
       this.spine.rotation.y += arc * 0.35; this.spine.rotation.x -= arc * 0.15;
       if (!sp) { this.armR.rotation.x = 0.35 + arc * 2.1; }
     } else {
@@ -327,10 +268,11 @@ export class Avatar {
         const r = Math.sin(this.t * 9);
         this.armL.rotation.set(0.9 + pitch * 0.4 + r * 0.15, 0.3, 0.3); this.elbowL.rotation.x = 1.0 + r * 0.25;
       }
-      this.gunPivot.rotation.set(pitch * 0.9 + rc * 0.25 - (st.reload ? 0.35 : 0), st.reload ? 0.3 : 0, st.reload ? 0.2 : 0);
-      this.gunPivot.position.set(0.12, 0.38, -0.42 + rc * 0.08);
-      this.spine.rotation.y -= 0.12;
-      this.headG.rotation.y = 0.1;
+      const yaw = 0.5, pis = this.weaponType === 'pistol' || this.weaponType === 'knockback'; // Schulter zum Gegner gedreht, Waffe zeigt geradeaus
+      this.gunPivot.rotation.order = 'YXZ'; this.gunPivot.rotation.set(pitch * 0.9 + rc * 0.12 - (st.reload ? 0.3 : 0), yaw + (st.reload ? 0.25 : 0), st.reload ? 0.25 : 0);
+      this.gunPivot.position.set(pis ? 0.0 : 0.1, 0.44 + pitch * 0.12, (pis ? -0.46 : -0.3) + rc * 0.05);
+      this.spine.rotation.y -= yaw;
+      this.headG.rotation.y = yaw * 0.85;
     }
     if (st.slide) {
       // slide: lean back, lead leg extended, trailing leg tucked

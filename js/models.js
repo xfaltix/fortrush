@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { RARITY } from './config.js';
+import { TEX } from './textures.js';
+import { CHAR } from './charmesh.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const matCache = new Map();
@@ -9,14 +12,14 @@ function M(color, opts = {}) {
   return matCache.get(k);
 }
 function box(w, h, d, color, x = 0, y = 0, z = 0, parent) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M(color));
+  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(0.012, w * 0.3, h * 0.3, d * 0.3)), M(color));
   m.position.set(x, y, z);
   m.castShadow = true;
   if (parent) parent.add(m);
   return m;
 }
 function cyl(r, h, color, x, y, z, parent, rotX = Math.PI / 2) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 8), M(color));
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 16), M(color));
   m.position.set(x, y, z); m.rotation.x = rotX; m.castShadow = true;
   if (parent) parent.add(m);
   return m;
@@ -42,12 +45,12 @@ function pr(pts, w, color, parent, x = 0, hole) {
     hole.forEach(([z, y], i) => (i ? h.lineTo(z, y) : h.moveTo(z, y)));
     s.holes.push(h);
   }
-  const geo = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false });
+  const geo = new THREE.ExtrudeGeometry(s, { depth: w - 0.01, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelOffset: -0.002, bevelSegments: 2 });
   geo.rotateY(-Math.PI / 2);
-  geo.translate(w / 2, 0, 0);
+  geo.translate(w / 2 - 0.005, 0, 0);
   return put(geo, color, parent, x, 0, 0);
 }
-function tb(rb, rf, len, color, parent, z, y, x = 0, sides = 8) {
+function tb(rb, rf, len, color, parent, z, y, x = 0, sides = 18) {
   const geo = new THREE.CylinderGeometry(rb, rf, len, sides);
   geo.rotateX(Math.PI / 2);
   return put(geo, color, parent, x, y, z);
@@ -59,13 +62,50 @@ function rd(z1, y1, z2, y2, r, color, parent, x = 0, sides = 6) {
   return m;
 }
 function bx(w, h, d, color, parent, x, y, z, rx = 0) {
-  const m = put(new THREE.BoxGeometry(w, h, d), color, parent, x, y, z);
+  const m = put(new RoundedBoxGeometry(w, h, d, 1, Math.min(0.005, w * 0.3, h * 0.3, d * 0.3)), color, parent, x, y, z);
   m.rotation.x = rx;
   return m;
 }
 
-// Weapon models: barrel points to -z, origin = grip
+// Alle Einzelteile einer Waffe zu einem Mesh mit Lack-/Metallmaterial verschmelzen (schneller und schöner)
+let gunMat = null; const gunCache = new Map();
+function gunMaterial() {
+  if (gunMat) return gunMat;
+  gunMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.2 });
+  gunMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uNoise = { value: TEX.noise }; sh.uniforms.uRim = CHAR.uRim; sh.uniforms.uRimCol = CHAR.uRimCol;
+    sh.vertexShader = 'varying vec3 vGp; varying vec3 vGn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGp = position; vGn = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n varying vec3 vGp; varying vec3 vGn; uniform sampler2D uNoise; uniform float uRim; uniform vec3 uRimCol; float gWear;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 gw = abs(vGn); vec4 gn = gw.x > 0.5 ? texture2D(uNoise, vGp.zy * 2.6) : gw.y > 0.5 ? texture2D(uNoise, vGp.xz * 2.6) : texture2D(uNoise, vGp.xy * 2.6);
+        // abgeriebene Kanten, Kratzer und ein Verlauf nach unten
+        float edge = 1.0 - max(gw.x, max(gw.y, gw.z)); gWear = clamp(smoothstep(0.12, 0.32, edge) * smoothstep(0.34, 0.6, gn.r) + smoothstep(0.72, 0.9, gn.b) * 0.25, 0.0, 1.0);
+        diffuseColor.rgb *= (0.8 + 0.4 * gn.r) * (0.86 + 0.2 * smoothstep(-0.2, 0.15, vGp.y)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.6 + vec3(0.2, 0.2, 0.19), gWear * 0.6);`)
+      .replace('#include <opaque_fragment>', `float rim = pow(1.0 - max(dot(normalize(vViewPosition), normal), 0.0), 2.6); outgoingLight += (diffuseColor.rgb * 0.8 + 0.06) * uRimCol * rim * uRim * 1.6 + diffuseColor.rgb * uRim * 0.1;\n #include <opaque_fragment>`);
+  };
+  gunMat.customProgramCacheKey = () => 'gun1';
+  return gunMat;
+}
+function mergeGun(g) {
+  g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert(), geos = [], keep = [];
+  for (const m of [...g.children]) {
+    if (!m.isMesh || m.material.isMeshBasicMaterial) { keep.push(m); continue; }
+    let q = m.geometry.clone(); q = q.index ? q.toNonIndexed() : q; for (const n of Object.keys(q.attributes)) if (!['position', 'normal'].includes(n)) q.deleteAttribute(n);
+    q.applyMatrix4(m.matrixWorld.clone().premultiply(inv)); q.clearGroups(); const c = m.material.color, n = q.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); geos.push(q);
+  }
+  const geo = mergeGeometries(geos), n = geo.attributes.normal; for (let i = 0; i < n.count; i++) if (!(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 1e-4)) n.setXYZ(i, 0, 1, 0);
+  return { geo, keep, scale: g.scale.x };
+}
 export function makeWeaponModel(type, rarity = 0) {
+  const key = type + ':' + rarity; let e = gunCache.get(key);
+  if (!e) gunCache.set(key, (e = mergeGun(buildWeapon(type, rarity))));
+  const g = new THREE.Group(), m = new THREE.Mesh(e.geo, gunMaterial()); m.castShadow = true; g.add(m);
+  for (const k of e.keep) g.add(k.clone()); g.scale.setScalar(e.scale);
+  return g;
+}
+
+// Weapon models: barrel points to -z, origin = grip
+function buildWeapon(type, rarity = 0) {
   const g = new THREE.Group();
   const rc = new THREE.Color(RARITY[rarity]?.color || '#888').getHex();
   const dark = 0x2a2c30, mid = 0x4a4e55, light = 0x9aa0a8;
