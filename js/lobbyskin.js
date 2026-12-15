@@ -5,6 +5,8 @@
 // Einbinden: in js/main.js ganz oben `import './lobbyskin.js';`
 import * as THREE from 'three';
 import { CHALLENGES } from './challenges.js';
+import { openModeSelect } from './modeselect.js';
+import * as SFX from './audio.js';
 
 const PLUS_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><path d='M5 9 L60 4 L56 58 L8 55 Z' fill='rgba(255,255,255,0.20)' stroke='#ffffff' stroke-width='4' stroke-linejoin='round'/><path d='M27 17h10v10h10v10H37v10H27V37H17V27h10z' fill='#d4eeff'/></svg>";
 const PLUS = 'url("data:image/svg+xml,' + encodeURIComponent(PLUS_SVG) + '")';
@@ -243,6 +245,8 @@ function hook(L) {
   const el = L.el;
   buildLeft(el);
   L.refreshProfile();
+  const chg = el.querySelector('#lb-chg');
+  if (chg) chg.onclick = () => { SFX.sfxClick(); openModeSelect(L); };
   // Tab-Namen wie im Original
   const names = { LOBBY: 'PLAY', LEADERBOARDS: 'COMPETE', PROFILE: 'CAREER' };
   el.querySelectorAll('.tab').forEach((b) => { const n = names[b.dataset.tab]; if (n && b.firstChild?.nodeType === 3) b.firstChild.nodeValue = n; });
