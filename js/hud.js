@@ -210,8 +210,8 @@ export class HUD {
     $('#s-storm', this.el).textContent = fmtT(st.timeLeft);
     // center messages
     let msg = '';
-    if (l.phase === 'bus') msg = mt < 2 ? 'The Battle Bus doors open in ' + Math.ceil(2 - mt) : m.overIsland(l.pos) ? `Press <kbd>${keyName(settings.keys.jump)}</kbd> to jump from the Battle Bus` : 'Wait until the bus is over the island';
-    else if (l.phase === 'sky') msg = `Press <kbd>${keyName(settings.keys.jump)}</kbd> to deploy glider`;
+    if (l.phase === 'bus') msg = mt < 2 ? 'The Battle Bus doors open in ' + Math.ceil(2 - mt) : m.overIsland(l.pos) ? input.touch ? 'Tap JUMP ⬆ to leave the Battle Bus' : `Press <kbd>${keyName(settings.keys.jump)}</kbd> to jump from the Battle Bus` : 'Wait until the bus is over the island';
+    else if (l.phase === 'sky') msg = input.touch ? 'Tap JUMP ⬆ to deploy glider' : `Press <kbd>${keyName(settings.keys.jump)}</kbd> to deploy glider`;
     else if (st.shown && l.alive) {
       if (st.status === 'wait' && st.timeLeft < 60 && st.timeLeft > 0 && Math.floor(mt) % 20 < 5) msg = `Storm eye shrinks in <b>${fmtT(st.timeLeft)}</b>`;
       if (st.status === 'shrink' && Math.floor(mt) % 20 < 4) msg = '<span class="purple">The storm eye is shrinking!</span>';
@@ -297,7 +297,7 @@ export class HUD {
     if (this._pk !== key) {
       this._pk = key;
       if (p.kind === 'chest') {
-        el.innerHTML = `<div class="pcard chest"><div class="ph">Hold <kbd>${keyName(settings.keys.interact)}</kbd> to Search</div><div class="pn">CHEST</div></div>`;
+        el.innerHTML = `<div class="pcard chest"><div class="ph">${input.touch ? 'Hold here' : `Hold <kbd>${keyName(settings.keys.interact)}</kbd>`} to Search</div><div class="pn">CHEST</div></div>`;
       } else if (p.kind === 'sprite') {
         el.innerHTML = `<div class="pcard chest"><div class="ph"><kbd>${keyName(settings.keys.interact)}</kbd> Mitnehmen · ${p.info.power}</div><div class="pn">${p.info.icon} ${p.info.name.toUpperCase()}</div></div>`;
       } else {

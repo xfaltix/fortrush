@@ -51,7 +51,7 @@ export function initInput(canvas) {
   document.addEventListener('pointerlockchange', () => { input.locked = document.pointerLockElement === canvas; });
 }
 
-function press(code) {
+export function press(code) {
   if (!input.keys.has(code)) input.pressed.add(code);
   input.keys.add(code);
   if (!input.enabled) return;
@@ -59,13 +59,14 @@ function press(code) {
   if (code === settings.keys.aim && !input.rmb) { input.rmb = true; input.rmbPressed = true; }
 }
 
-function release(code) {
+export function release(code) {
   input.keys.delete(code);
   if (code === settings.keys.fire) input.lmb = false;
   if (code === settings.keys.aim) input.rmb = false;
 }
 
 export function tryLock() {
+  if (input.touch) return; // Touch: keine Maus-Sperre
   try {
     const p = input.canvas.requestPointerLock && input.canvas.requestPointerLock();
     if (p && p.catch) p.catch(() => {});
@@ -84,7 +85,7 @@ function edgeOut() {
 /** Edge turning: without mouse lock the cursor stops at the screen border, so the camera keeps
  *  turning while the cursor rests near (or beyond) the edge of the game. Returns pixel deltas. */
 export function edgeTurn(dt) {
-  if (input.locked || !input.enabled || input.mx < 0) return [0, 0];
+  if (input.touch || input.locked || !input.enabled || input.mx < 0) return [0, 0];
   const W = innerWidth, H = innerHeight;
   const zx = Math.max(40, W * 0.07), zy = Math.max(30, H * 0.07);
   let ex = 0, ey = 0;
