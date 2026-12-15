@@ -190,8 +190,8 @@ svg { display: block; }
 #crosshair .l { right: var(--sp); } #crosshair .r { left: var(--sp); }
 #crosshair .dot { width: 3px; height: 3px; left: -1.5px; top: -1.5px; border-radius: 50%; }
 #crosshair .circ { display: none; width: calc(var(--sp) * 3.2); height: calc(var(--sp) * 3.2); left: calc(var(--sp) * -1.6); top: calc(var(--sp) * -1.6); border: 2px solid var(--ch, #fff); background: none; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.35), inset 0 0 0 1px rgba(0,0,0,.35); }
-#crosshair[data-w=pump] .circ { display: block; }
-#crosshair[data-w=pump] .t, #crosshair[data-w=pump] .b, #crosshair[data-w=pump] .l, #crosshair[data-w=pump] .r { display: none; }
+#crosshair[data-w=pump] .circ, #crosshair[data-w=knockback] .circ { display: block; }
+#crosshair[data-w=pump] .t, #crosshair[data-w=pump] .b, #crosshair[data-w=pump] .l, #crosshair[data-w=pump] .r, #crosshair[data-w=knockback] .t, #crosshair[data-w=knockback] .b, #crosshair[data-w=knockback] .l, #crosshair[data-w=knockback] .r { display: none; }
 #crosshair[data-w=none] .t, #crosshair[data-w=none] .b, #crosshair[data-w=none] .l, #crosshair[data-w=none] .r,
 #crosshair[data-w=pickaxe] .t, #crosshair[data-w=pickaxe] .b, #crosshair[data-w=pickaxe] .l, #crosshair[data-w=pickaxe] .r { display: none; }
 #crosshair[data-w=build] i { display: none; } #crosshair[data-w=build] .dot { display: block; }

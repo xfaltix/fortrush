@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WEAPONS, CONSUMABLES, RARITY, LOOT_WEAPONS, MAT_HP, HALF, BUS_HEIGHT, GRAVITY, BOT_NAMES, SKINS, TILE, WALL_H, MAP_SIZE } from './config.js';
+import { WEAPONS, CONSUMABLES, RARITY, LOOT_WEAPONS, RARITY_WEIGHT, MAT_HP, HALF, BUS_HEIGHT, GRAVITY, BOT_NAMES, SKINS, TILE, WALL_H, MAP_SIZE } from './config.js';
 import { mulberry32, clamp, lerp, angDiff, raySphere, rayCylinder } from './util.js';
 import { Avatar, EMOTES } from './character.js';
 import { makeItemModel, makeChestModel, makeBus } from './models.js';
@@ -11,7 +11,7 @@ import { net, send, on } from './net.js';
 import * as SFX from './audio.js';
 
 const PR = 0.4, PH = 1.8;
-const WCODES = ['pickaxe', 'ar', 'scar', 'pump', 'smg', 'pistol', 'sniper', 'zapotron'];
+const WCODES = ['pickaxe', 'ar', 'scar', 'pump', 'smg', 'pistol', 'sniper', 'zapotron', 'knockback', 'ak47', 'famas'];
 const PHASES = ['bus', 'sky', 'glide', 'ground', 'dead'];
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _dir = new THREE.Vector3();
 
@@ -19,6 +19,7 @@ function killVerb(w) {
   if (w === 'pump') return 'shotgunned';
   if (w === 'sniper' || w === 'zapotron') return 'sniped';
   if (w === 'smg') return 'lit up';
+  if (w === 'knockback') return 'blasted';
   if (w === 'pickaxe') return 'pickaxed';
   if (w === 'storm') return 'storm';
   if (w === 'fall') return 'fall';
@@ -30,8 +31,9 @@ function rollWeapon(rand, minR = 0, bonus = 0) {
   let r = rand() * total, pick = LOOT_WEAPONS[0];
   for (const w of LOOT_WEAPONS) { r -= w[3]; if (r <= 0) { pick = w; break; } }
   const [type, lo, hi] = pick;
-  let rar = lo + Math.floor(rand() * (hi - lo + 1));
-  if (rand() < bonus) rar = Math.min(hi, rar + 1);
+  let rar = lo, rr = rand() * RARITY_WEIGHT.slice(lo, hi + 1).reduce((a, w) => a + w, 0);
+  while (rar < hi && (rr -= RARITY_WEIGHT[rar]) > 0) rar++;
+  if (rand() < bonus && rar < 3) rar = Math.min(hi, rar + 1);
   rar = Math.max(rar, Math.min(hi, minR));
   return { kind: 'weapon', type, rarity: rar, qty: 1, mag: WEAPONS[type].mag };
 }
@@ -84,7 +86,7 @@ export class Match {
     this.buildMode = false; this.buildType = 'wall';
     this.editing = null; this.editTarget = null;
     this.emote = null; this.wheel = null;
-    this.fireCd = 0; this.reloading = null; this.using = null; this.chestOpen = null;
+    this.fireCd = 0; this.burstQ = null; this.reloading = null; this.using = null; this.chestOpen = null;
     this.aiming = false;
     this.mapOpen = false;
     this.invOpen = false;
@@ -308,7 +310,7 @@ export class Match {
         if (!s[11] && e.alive) { e.alive = false; }
         if (e.pos.distanceTo(e.tpos) > 12) e.pos.copy(e.tpos);
       }
-      for (const f of d.f || []) this.showShot(f[0], f[1], f[2], f[3], f[4], f[5], WCODES[f[6]], null);
+      for (const f of d.f || []) this.showShot(f[0], f[1], f[2], f[3], f[4], f[5], WCODES[f[6]], f[7]);
     });
     on('hit', (d) => {
       const e = this.ents.get(d.t);
@@ -323,7 +325,7 @@ export class Match {
     on('take', (id) => this.removeItem(id));
     on('drop', (list) => { for (const it of list) this.spawnItem(it); });
     on('chest', (id) => { const c = this.chests.find((c) => c.id === id); if (c) this.openChest(c, true); });
-    on('shot', (d, peer) => this.showShot(d[0], d[1], d[2], d[3], d[4], d[5], WCODES[d[6]], peer));
+    on('shot', (d) => this.showShot(d[0], d[1], d[2], d[3], d[4], d[5], WCODES[d[6]], d[7]));
     net.onLeave = (peer) => {
       const e = this.ents.get(peer);
       if (e && e.alive) { e.alive = false; e.avatar.root.visible = false; this.addFeed(`<b>${esc(e.name)}</b> left the match`); }
@@ -347,11 +349,10 @@ export class Match {
     const s = this.bots.map((b, i) => [i, +b.pos.x.toFixed(2), +b.pos.y.toFixed(2), +b.pos.z.toFixed(2), +b.yaw.toFixed(2), +b.pitch.toFixed(2), PHASES.indexOf(b.phase), Math.round(b.hp), Math.round(b.shield), WCODES.indexOf(b.weapon.type), b.weapon.rarity, b.alive ? 1 : 0, +b.speed.toFixed(1), b.building ? 1 : 0, b.emoteId && b.emoteUntil > this.mt ? EMOTES.findIndex((x) => x.id === b.emoteId) + 1 : 0]);
     send('bots', { s, f: this.pendingShots.splice(0) });
   }
-  showShot(ox, oy, oz, ex, ey, ez, w, peer) {
+  showShot(ox, oy, oz, ex, ey, ez, w, quiet) {
     _v.set(ox, oy, oz); _v2.set(ex, ey, ez);
     this.tracer(_v, _v2, w === 'zapotron');
-    const l = this.local;
-    SFX.sfxShot(w, _v);
+    if (!quiet) SFX.sfxShot(w, _v);
     this.burst(_v2, 0xddccaa, 3, 3, 0.3);
   }
 
@@ -373,10 +374,21 @@ export class Match {
     if (e.isLocal) { SFX.sfxHurt(); this.hud.hurt(attackerId ? this.ents.get(attackerId) : null); this.using = null; }
     if (e.isBot && e.ai) { e.ai.lastHurt = this.mt; if (attackerId && this.ents.has(attackerId)) { e.ai.target = this.ents.get(attackerId); e.ai.hurtBy = e.ai.target; } }
     e.avatar.hit();
+    const push = WEAPONS[w]?.knockTarget, from = attackerId ? this.ents.get(attackerId) : null;
+    if (push && from && from !== e && e.hp > 0) {
+      const dx = e.pos.x - from.pos.x, dz = e.pos.z - from.pos.z, d = Math.hypot(dx, dz) || 1;
+      this.knockback(e, dx / d * push, 6, dz / d * push);
+    }
     if (e.hp <= 0) {
       e.hp = 0;
       this.onKill(e.id, attackerId, w, true);
     }
+  }
+  knockback(e, vx, vy, vz) {
+    if (e.phase !== 'ground') return;
+    e.slide = null; e.mantle = null;
+    e.vel.set(vx, clamp(Math.max(e.vel.y, 0) + vy, -6, 18), vz);
+    e.onGround = false; e.airMomentum = 0.8;
   }
   onKill(vid, kid, w, authoritative, dist0 = 0) {
     const v = this.ents.get(vid);
@@ -575,7 +587,7 @@ export class Match {
     return res;
   }
 
-  fireWeapon(shooter, origin, dir, wtype, rarity, isLocal, spreadMul = 1) {
+  fireWeapon(shooter, origin, dir, wtype, rarity, isLocal, spreadMul = 1, quiet = false) {
     const W = WEAPONS[wtype];
     const pellets = W.pellets || 1;
     const baseDmg = W.dmg[Math.min(rarity, W.dmg.length - 1)];
@@ -596,7 +608,7 @@ export class Match {
       if (i < 3 || pellets === 1) {
         this.tracer(muzzle, end, wtype === 'zapotron');
         if (isLocal || shooter.isBot) {
-          const sh = [+muzzle.x.toFixed(1), +muzzle.y.toFixed(1), +muzzle.z.toFixed(1), +end.x.toFixed(1), +end.y.toFixed(1), +end.z.toFixed(1), WCODES.indexOf(wtype)];
+          const sh = [+muzzle.x.toFixed(1), +muzzle.y.toFixed(1), +muzzle.z.toFixed(1), +end.x.toFixed(1), +end.y.toFixed(1), +end.z.toFixed(1), WCODES.indexOf(wtype), quiet ? 1 : 0];
           if (isLocal && i === 0) send('shot', sh);
           else if (shooter.isBot && i === 0) this.pendingShots.push(sh);
         }
@@ -625,7 +637,28 @@ export class Match {
         this.hud.hitmarker(a.head);
       }
     }
+    if (W.knockSelf) this.knockback(shooter, -dir.x * W.knockSelf, 5 - dir.y * W.knockSelf, -dir.z * W.knockSelf);
     return lastEnd;
+  }
+
+  shootLocal(cur, quiet = false) {
+    const l = this.local, W = WEAPONS[cur.type];
+    cur.mag--;
+    const o = this.camera.position.clone();
+    this.camera.getWorldDirection(_dir);
+    const headDist = Math.max(0, _v.copy(l.pos).setY(l.pos.y + 1.5).sub(o).dot(_dir));
+    o.addScaledVector(_dir, headDist + 0.3);
+    let sm = 1;
+    if (l.speed > 1) sm *= 1.5;
+    if (!l.onGround) sm *= 2;
+    if (l.crouch) sm *= 0.7;
+    if (W.scope && !this.aiming) sm *= 1.5;
+    this.fireWeapon(l, o, _dir.clone(), cur.type, cur.rarity, true, sm, quiet);
+    if (!quiet) SFX.sfxShot(cur.type);
+    l.avatar.recoil = 1;
+    this.hud.kick(W.kick ?? (W.type === 'Sniper Rifle' ? 1 : W.pellets ? 0.8 : 0.3));
+    this.camPitch += W.type === 'Sniper Rifle' ? 0.03 : W.pellets ? 0.025 : W.kick ? 0.016 : 0.006;
+    this.flash.position.copy(this.muzzlePos()); this.flash.intensity = 3;
   }
 
   muzzlePos() {
@@ -1027,25 +1060,21 @@ export class Match {
         this.reloading = { t: W.reload[cur.rarity], total: W.reload[cur.rarity], slot: cur };
         SFX.sfxReload(cur.type);
       }
+      const q = this.burstQ;
+      if (q) {
+        q.t -= dt;
+        if (q.slot !== cur || this.reloading || cur.mag <= 0 || mt > q.until) this.burstQ = null;
+        else if (q.t <= 0) {
+          this.shootLocal(cur, true);
+          q.t += W.burstDelay;
+          if (--q.left <= 0) this.burstQ = null;
+        }
+      }
       const wantFire = W.auto ? input.lmb : input.lmbPressed;
-      if (wantFire && this.fireCd <= 0 && !this.reloading && cur.mag > 0) {
-        cur.mag--;
+      if (wantFire && this.fireCd <= 0 && !this.burstQ && !this.reloading && cur.mag > 0) {
         this.fireCd = 1 / W.rof;
-        const o = this.camera.position.clone();
-        this.camera.getWorldDirection(_dir);
-        const headDist = Math.max(0, _v.copy(l.pos).setY(l.pos.y + 1.5).sub(o).dot(_dir));
-        o.addScaledVector(_dir, headDist + 0.3);
-        let sm = 1;
-        if (l.speed > 1) sm *= 1.5;
-        if (!l.onGround) sm *= 2;
-        if (l.crouch) sm *= 0.7;
-        if (W.scope && !this.aiming) sm *= 1.5;
-        this.fireWeapon(l, o, _dir.clone(), cur.type, cur.rarity, true, sm);
-        SFX.sfxShot(cur.type);
-        l.avatar.recoil = 1;
-        this.hud.kick(W.type === 'Sniper Rifle' ? 1 : W.pellets ? 0.8 : 0.3);
-        this.camPitch += W.type === 'Sniper Rifle' ? 0.03 : W.pellets ? 0.025 : 0.006;
-        this.flash.position.copy(this.muzzlePos()); this.flash.intensity = 3;
+        this.shootLocal(cur);
+        if (W.burst) this.burstQ = { slot: cur, left: W.burst - 1, t: W.burstDelay, until: mt + 0.5 };
       }
     } else if (wtype === 'pickaxe') {
       if (input.lmb && this.fireCd <= 0) {
@@ -1260,7 +1289,7 @@ export class Match {
       b.yaw += angDiff(b.yaw, want) * Math.min(1, dt * (3 + ai.skill * 5));
       b.pitch = Math.atan2(T.pos.y - b.pos.y, d);
       const W = WEAPONS[b.weapon.type];
-      const ideal = b.weapon.type === 'pump' || b.weapon.type === 'pickaxe' ? 3 : W && W.scope ? 45 : 18;
+      const ideal = b.weapon.type === 'pump' || b.weapon.type === 'knockback' || b.weapon.type === 'pickaxe' ? 3 : W && W.scope ? 45 : 18;
       const fx = dx / (d || 1), fz = dz / (d || 1);
       const k = d > ideal + 4 ? 1 : d < ideal - 4 ? -0.6 : 0;
       if (ai.strafeT <= 0) { ai.strafeT = 0.6 + Math.random() * 1.2; ai.strafe = Math.random() < 0.5 ? 1 : -1; if (Math.random() < 0.25) jump = true; }
@@ -1271,19 +1300,18 @@ export class Match {
       } else if (aligned && ai.los && mt >= ai.react && ai.fireCd <= 0 && ai.reload <= 0) {
         ai.fireCd = 1 / W.rof * (1.5 + (1 - ai.skill) * 1.7);
         if (!W.auto) ai.fireCd += 0.15;
-        ai.mag--;
-        if (ai.mag <= 0) { ai.reload = W.reload[b.weapon.rarity]; ai.mag = W.mag; }
-        const o = new THREE.Vector3(b.pos.x, b.pos.y + 1.55, b.pos.z);
-        const tgt = new THREE.Vector3(T.pos.x, T.pos.y + (Math.random() < 0.05 * ai.skill ? 1.72 : 1.1), T.pos.z);
-        const dir = tgt.sub(o).normalize();
-        const err = (0.045 + (1 - ai.skill) * 0.085) * (1 + d / 60) * (T.speed > 3 ? 1.4 : 1);
-        dir.x += (Math.random() - 0.5) * err * 2; dir.y += (Math.random() - 0.5) * err * 2; dir.z += (Math.random() - 0.5) * err * 2;
-        dir.normalize();
-        o.addScaledVector(dir, 0.6);
-        this.fireWeapon(b, o, dir, b.weapon.type, b.weapon.rarity, false, 0.6);
-        b.avatar.recoil = 1;
-        const l = this.local;
-        SFX.sfxShot(b.weapon.type, b.pos);
+        this.botShoot(b, T, d);
+        if (W.burst) ai.burst = { left: W.burst - 1, t: W.burstDelay, type: b.weapon.type };
+      }
+      const q = ai.burst;
+      if (q) {
+        q.t -= dt;
+        if (q.type !== b.weapon.type || ai.reload > 0 || !ai.los) ai.burst = null;
+        else if (q.t <= 0) {
+          this.botShoot(b, T, d, true);
+          q.t += W.burstDelay;
+          if (--q.left <= 0) ai.burst = null;
+        }
       }
       // panic build when hurt
       if (mt - ai.lastHurt < 0.6 && ai.buildCd <= 0 && ai.mats >= 10 && Math.random() < 0.5 * ai.skill + 0.15) {
@@ -1308,6 +1336,22 @@ export class Match {
       if (ai.stormT <= 0) { ai.stormT = 1; this.takeDamage(b, this.storm.state.dmg, null, 'storm', false, true); }
       if (!T) { ai.goal = { x: this.storm.state.x, z: this.storm.state.z }; }
     }
+  }
+
+  botShoot(b, T, d, quiet = false) {
+    const ai = b.ai, W = WEAPONS[b.weapon.type];
+    ai.mag--;
+    if (ai.mag <= 0) { ai.reload = W.reload[b.weapon.rarity]; ai.mag = W.mag; }
+    const o = new THREE.Vector3(b.pos.x, b.pos.y + 1.55, b.pos.z);
+    const tgt = new THREE.Vector3(T.pos.x, T.pos.y + (Math.random() < 0.05 * ai.skill ? 1.72 : 1.1), T.pos.z);
+    const dir = tgt.sub(o).normalize();
+    const err = (0.045 + (1 - ai.skill) * 0.085) * (1 + d / 60) * (T.speed > 3 ? 1.4 : 1);
+    dir.x += (Math.random() - 0.5) * err * 2; dir.y += (Math.random() - 0.5) * err * 2; dir.z += (Math.random() - 0.5) * err * 2;
+    dir.normalize();
+    o.addScaledVector(dir, 0.6);
+    this.fireWeapon(b, o, dir, b.weapon.type, b.weapon.rarity, false, 0.6, quiet);
+    b.avatar.recoil = 1;
+    if (!quiet) SFX.sfxShot(b.weapon.type, b.pos);
   }
 
   botGoal(b) {

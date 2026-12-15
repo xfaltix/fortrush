@@ -45,13 +45,14 @@ export function describe(k, inv) {
     const s = inv.slots[+a];
     if (!s) return null;
     if (s.kind === 'weapon') {
-      const W = WEAPONS[s.type], dmg = W.dmg[s.rarity], dps = dmg * W.rof;
+      const W = WEAPONS[s.type], dmg = W.dmg[s.rarity], dps = dmg * W.rof * (W.burst || 1);
       const rows = [
         ['Damage', fix(dmg)], ['Critical Hit Chance', '0%'], ['Critical Hit Damage', `${Math.round((W.head - 1) * 100)}%`],
-        ['Fire Rate', fix(W.rof, 2)], ['Magazine Size', W.mag], ['Range', `${W.range} m`], ['Durability', '∞'],
+        ['Fire Rate', fix(W.rof * (W.burst || 1), 2)], ['Magazine Size', W.mag], ['Range', `${W.range} m`], ['Durability', '∞'],
         ['Reload Time', fix(W.reload[s.rarity], 1)], ['Ammo Cost', 1], ['Impact', fix(dmg * 1.45)],
       ];
       if (W.pellets) rows.splice(4, 0, ['Pellets', W.pellets]);
+      if (W.burst) rows.splice(4, 0, ['Burst', W.burst]);
       return { rarity: s.rarity, kind: 'Ranged Weapon', name: W.name, sub: `Ranged | ${W.type}`, subIcon: GUN_ICON, stars: s.rarity + 1, level: 10 + s.rarity * 10, power: Math.round(dps / 5), dps, rows, mag: s.mag };
     }
     const C = CONSUMABLES[s.type];

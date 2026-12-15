@@ -65,6 +65,7 @@ function tone(freq, vol, dec, type = 'sine', delay = 0, slide = 0) {
 // ---------------------------------------------------------------------------
 const SAMPLE_LIST = {
   ar: 1, scar: 1, smg: 1, pistol: 1, pump: 1, sniper: 1,
+  knockback: 1, ak47: 1, famas: 1,
   far_rifle: 1, far_shotgun: 1, far_sniper: 1, far_pistol: 1,
   reload_ar: 1, reload_pistol: 1, pump_cock: 1,
   step_grass: 5, step_wood: 5, step_stone: 5,
@@ -172,6 +173,7 @@ const GUN = {
   ar: ['ar', 'far_rifle', 260, 0.75], scar: ['scar', 'far_rifle', 260, 0.75],
   smg: ['smg', 'far_pistol', 170, 0.6], pistol: ['pistol', 'far_pistol', 150, 0.6],
   pump: ['pump', 'far_shotgun', 180, 0.85], sniper: ['sniper', 'far_sniper', 520, 0.9], zapotron: ['sniper', 'far_sniper', 320, 0.7],
+  knockback: ['knockback', 'far_shotgun', 180, 0.85], ak47: ['ak47', 'far_rifle', 280, 0.8], famas: ['famas', 'far_rifle', 260, 0.75],
 };
 /** Gunshot. pos = shooter position (omit for the local player). */
 export function sfxShot(type, pos = null) {
@@ -193,7 +195,7 @@ export function sfxShot(type, pos = null) {
 function procShot(type, v) {
   v *= 0.9;
   if (v < 0.01) return;
-  if (type === 'pump') { noiseHit(v, 1400, 0.35); tone(70, v * 0.8, 0.25, 'sine', 0, 0.5); }
+  if (type === 'pump' || type === 'knockback') { noiseHit(v, 1400, 0.35); tone(70, v * 0.8, 0.25, 'sine', 0, 0.5); }
   else if (type === 'sniper') { noiseHit(v, 2200, 0.6); tone(90, v, 0.4, 'triangle', 0, 0.4); }
   else if (type === 'zapotron') { tone(1400, v * 0.5, 0.5, 'sawtooth', 0, 0.2); noiseHit(v * 0.6, 3000, 0.4, 'bandpass', 2); }
   else if (type === 'smg') { noiseHit(v * 0.7, 2600, 0.09); tone(160, v * 0.3, 0.06, 'square', 0, 0.6); }
@@ -233,7 +235,7 @@ export function sfxSlide() { noiseHit(0.32, 900, 0.7, 'bandpass', 0.7); noiseHit
 export function sfxMantle() { play('step_wood', { vol: 0.5, rate: 1.25 }); noiseHit(0.12, 1800, 0.18, 'bandpass', 1.2, 0.05); play('swing', { vol: 0.18, rate: 0.7 }); }
 export function sfxLand(pos = null) { play('step_' + 'wood', { pos, vol: pos ? 0.8 : 0.45, rate: 0.7, max: 30 }); }
 export function sfxReload(type = 'ar') {
-  const n = type === 'pump' ? 'pump_cock' : type === 'pistol' || type === 'smg' ? 'reload_pistol' : 'reload_ar';
+  const n = type === 'pump' ? 'pump_cock' : type === 'pistol' || type === 'smg' || type === 'knockback' ? 'reload_pistol' : 'reload_ar';
   if (!play(n, { vol: 0.55, jitter: false })) { tone(400, 0.1, 0.05, 'square'); tone(300, 0.1, 0.05, 'square', 0.25); tone(500, 0.1, 0.05, 'square', 0.6); }
 }
 export function sfxHeal() { if (!play('heal', { vol: 0.8, jitter: false })) tone(520, 0.12, 0.3, 'sine', 0, 1.5); }
