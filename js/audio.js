@@ -238,6 +238,13 @@ export function sfxReload(type = 'ar') {
   const n = type === 'pump' ? 'pump_cock' : type === 'pistol' || type === 'smg' || type === 'knockback' ? 'reload_pistol' : 'reload_ar';
   if (!play(n, { vol: 0.55, jitter: false })) { tone(400, 0.1, 0.05, 'square'); tone(300, 0.1, 0.05, 'square', 0.25); tone(500, 0.1, 0.05, 'square', 0.6); }
 }
+export function sfxBoom(pos) {
+  const d = distTo(pos);
+  if (d > 90) return;
+  const v = Math.max(0, 1 - d / 90);
+  noiseHit(0.7 * v, 800, 0.45);
+  tone(90, 0.6 * v, 0.35, 'sine', 0, 0.4);
+}
 export function sfxHeal() { if (!play('heal', { vol: 0.8, jitter: false })) tone(520, 0.12, 0.3, 'sine', 0, 1.5); }
 export function sfxVictory() {
   if (play('victory', { vol: 1, jitter: false })) return;

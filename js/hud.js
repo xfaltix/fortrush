@@ -289,11 +289,13 @@ export class HUD {
     const p = m.prompt;
     if (!p || !m.local.alive) { el.classList.remove('on'); this._pk = null; return; }
     const it = p.item;
-    const key = p.kind === 'chest' ? 'chest' : it.id + p.full;
+    const key = p.kind === 'chest' ? 'chest' : p.kind === 'sprite' ? 'sprite' + p.sprite.i : it.id + p.full;
     if (this._pk !== key) {
       this._pk = key;
       if (p.kind === 'chest') {
         el.innerHTML = `<div class="pcard chest"><div class="ph">Hold <kbd>${keyName(settings.keys.interact)}</kbd> to Search</div><div class="pn">CHEST</div></div>`;
+      } else if (p.kind === 'sprite') {
+        el.innerHTML = `<div class="pcard chest"><div class="ph"><kbd>${keyName(settings.keys.interact)}</kbd> Mitnehmen · ${p.info.power}</div><div class="pn">${p.info.icon} ${p.info.name.toUpperCase()}</div></div>`;
       } else {
         const R = RARITY[it.rarity || 0];
         let sub = '', stats = '', title = '', name = '';
@@ -350,6 +352,7 @@ export class HUD {
     const toS = (x, z) => [((x / MAP_SIZE + 0.5) * img.width - sx) / (view * ppm) * S, ((z / MAP_SIZE + 0.5) * img.height - sy) / (view * ppm) * S];
     const k = S / view;
     this.drawStorm(c, m, toS, k, S);
+    m.sprites.drawMap(c, toS, 5);
     // bus path
     if (l.phase === 'bus' || l.phase === 'sky') this.drawBusLine(c, m, toS);
     // player arrow
@@ -386,6 +389,7 @@ export class HUD {
     c.drawImage(img, 0, 0, S, S);
     const toS = (x, z) => [(x / MAP_SIZE + 0.5) * S, (z / MAP_SIZE + 0.5) * S];
     this.drawStorm(c, m, toS, S / MAP_SIZE, S);
+    m.sprites.drawMap(c, toS, 6);
     if (m.mt < m.busDur + 5) this.drawBusLine(c, m, toS);
     // grid
     c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = 1;

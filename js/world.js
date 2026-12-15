@@ -39,13 +39,13 @@ const WORLD_SEED = 1337;
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 const ROADS = [
-  ['Junk Junction', 'Haunted Hills'], ['Haunted Hills', 'Pleasant Park'], ['Pleasant Park', 'Loot Lake'], ['Pleasant Park', 'Snobby Shores'],
-  ['Loot Lake', 'Anarchy Acres'], ['Anarchy Acres', 'Tomato Town'], ['Tomato Town', 'Wailing Woods'], ['Tomato Town', 'Dusty Depot'],
-  ['Wailing Woods', 'Lonely Lodge'], ['Lonely Lodge', 'Retail Row'], ['Retail Row', 'Dusty Depot'], ['Dusty Depot', 'Tilted Towers'],
-  ['Tilted Towers', 'Loot Lake'], ['Tilted Towers', 'Greasy Grove'], ['Greasy Grove', 'Snobby Shores'], ['Greasy Grove', 'Shifty Shafts'],
-  ['Frosty Peak', 'Wailing Woods'], ['Frosty Peak', 'Anarchy Acres'],
-  ['Shifty Shafts', 'Salty Springs'], ['Salty Springs', 'Dusty Depot'], ['Salty Springs', 'Fatal Fields'], ['Fatal Fields', 'Moisty Mire'],
-  ['Fatal Fields', 'Flush Factory'], ['Flush Factory', 'Shifty Shafts'], ['Retail Row', 'Moisty Mire'], ['Junk Junction', 'Anarchy Acres'],
+  ['Scrap Station', 'Cursed Cliffs'], ['Cursed Cliffs', 'Sunny Estates'], ['Sunny Estates', 'Crystal Lake'], ['Sunny Estates', 'Fancy Shores'],
+  ['Crystal Lake', 'Outlaw Acres'], ['Outlaw Acres', 'Tomato Village'], ['Tomato Village', 'Whispering Woods'], ['Tomato Village', 'Dusty Warehouse'],
+  ['Whispering Woods', 'Solitary Lodge'], ['Solitary Lodge', 'Market Row'], ['Market Row', 'Dusty Warehouse'], ['Dusty Warehouse', 'Uptown Towers'],
+  ['Uptown Towers', 'Crystal Lake'], ['Uptown Towers', 'Greasy Gardens'], ['Greasy Gardens', 'Fancy Shores'], ['Greasy Gardens', 'Rocky Shafts'],
+  ['Frosty Peak', 'Whispering Woods'], ['Frosty Peak', 'Outlaw Acres'],
+  ['Rocky Shafts', 'Salty Springside'], ['Salty Springside', 'Dusty Warehouse'], ['Salty Springside', 'Fallen Fields'], ['Fallen Fields', 'Misty Marsh'],
+  ['Fallen Fields', 'Flushworks Factory'], ['Flushworks Factory', 'Rocky Shafts'], ['Market Row', 'Misty Marsh'], ['Scrap Station', 'Outlaw Acres'],
 ];
 
 export class World {

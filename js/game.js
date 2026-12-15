@@ -4,6 +4,7 @@ import { mulberry32, clamp, lerp, angDiff, raySphere, rayCylinder } from './util
 import { Avatar, EMOTES } from './character.js';
 import { makeItemModel, makeChestModel, makeBus } from './models.js';
 import { Storm } from './storm.js';
+import { Sprites } from './sprites.js';
 import { BuildSystem } from './building.js';
 import { input, unlock, edgeTurn } from './input.js';
 import { settings, K as KB } from './settings.js';
@@ -20,6 +21,7 @@ function killVerb(w) {
   if (w === 'sniper' || w === 'zapotron') return 'sniped';
   if (w === 'smg') return 'lit up';
   if (w === 'knockback') return 'blasted';
+  if (w === 'pumpkin') return 'roasted';
   if (w === 'pickaxe') return 'pickaxed';
   if (w === 'storm') return 'storm';
   if (w === 'fall') return 'fall';
@@ -105,6 +107,7 @@ export class Match {
     this.setupLoot();
     this.setupEffects();
     this.setupNet();
+    this.sprites = new Sprites(this);
     this.hud.enterMatch(this);
   }
 
@@ -412,7 +415,7 @@ export class Match {
     // drops
     if (authoritative) this.dropOnDeath(v);
     if (authoritative && k && k.isBot && k !== v && Math.random() < 0.35) { k.emoteId = EMOTES[Math.floor(Math.random() * 4)].id; k.emoteUntil = this.mt + 3 + Math.random() * 2; }
-    if (k && k.isLocal && v !== k) { this.stats.kills++; this.hud.elimBanner(v.name); SFX.sfxElim(); }
+    if (k && k.isLocal && v !== k) { this.stats.kills++; this.sprites.onKill(); this.hud.elimBanner(v.name); SFX.sfxElim(); }
     if (v.isLocal) this.onLocalDeath(k);
     this.checkEnd();
   }
@@ -692,6 +695,7 @@ export class Match {
     if (e.isBot) speed = 6.6;
     if (e.isLocal && this.aiming) speed *= 0.75;
     if (e.isLocal && this.using) speed *= 0.4;
+    if (e.isLocal && this.sprites.boosted) speed *= 1.35;
     if (e.slide) this.slideVel(e, wx, wz, jump, dt);
     else {
       const ctrl = e.onGround ? 14 : (e.airMomentum > 0 ? 1.2 : 3);
@@ -1127,6 +1131,12 @@ export class Match {
     } else if (nearest) {
       this.prompt = { kind: 'item', item: nearest, full: !this.canPickup(nearest) || (nearest.kind === 'weapon' && !inv.slots.some((s) => !s)) };
       if (P.has(KB.interact)) this.pickup(nearest);
+    } else {
+      const s = this.sprites.nearby(l.pos);
+      if (s) {
+        this.prompt = { kind: 'sprite', sprite: s, info: this.sprites.info(s) };
+        if (P.has(KB.interact)) this.sprites.collect(s);
+      }
     }
 
     // storm damage
@@ -1526,6 +1536,7 @@ export class Match {
     this.camera.getWorldDirection(_dir); SFX.setListener && SFX.setListener(this.camera.position, _dir);
     this.updateAvatars(dt);
     this.updateItems(dt, t);
+    this.sprites.update(dt, t);
     this.updateEffects(dt);
     // network
     const now = performance.now();
@@ -1541,6 +1552,7 @@ export class Match {
     net.onLeave = net.onJoin = null;
     this.scene.remove(this.root);
     this.storm.dispose();
+    this.sprites.dispose();
     this.world.builds.showGhost(null);
     this.world.builds.showEdit(null);
     SFX.setWind(0); SFX.setStorm(0); SFX.setChest(0);

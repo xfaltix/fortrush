@@ -520,3 +520,8 @@ p.small { font-size: 13px; opacity: .8; }
 #hud.hp-v2 .vrow.hp .bar div { background: linear-gradient(90deg, #1fae28, #84dd3c); }
 #hud.hp-v2 .vrow .nums { position: absolute; right: 0; width: 40px; margin: 0; font: italic 800 17px var(--font); text-shadow: 0 1px 3px rgba(0,0,0,.85); }
 #hud.hp-v2 .vrow .nums em { display: none; }
+#sprite-badge { position: absolute; right: 16px; top: 46%; display: none; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 8px; background: rgba(10, 18, 40, .7); color: #fff; }
+#sprite-badge.on { display: flex; }
+#sprite-badge i { font-style: normal; font-size: 30px; }
+#sprite-badge b { display: block; font: 600 15px Oswald, sans-serif; text-transform: uppercase; }
+#sprite-badge span { font-size: 13px; }
