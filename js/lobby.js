@@ -273,7 +273,10 @@ export class Lobby {
     this.el.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     const p = $('#lb-panel', this.el);
     this.el.classList.toggle('subpage', t !== 'LOBBY');
+    this.el.classList.toggle('locker', t === 'LOCKER');
+    this.cam.clearViewOffset();
     if (t === 'LOBBY') { p.classList.remove('on'); return; }
+    if (t === 'LOCKER') { this.locker(p); return; }
     let h = '';
     const pr = this.profile;
     if (t === 'LOCKER' || t === 'ITEM SHOP') {
@@ -286,6 +289,81 @@ export class Lobby {
     p.innerHTML = `<div class="pin">${h}</div>`;
     p.classList.add('on');
     p.querySelectorAll('[data-skin]').forEach((c) => c.onclick = () => { this.setSkin(+c.dataset.skin); SFX.sfxClick(); this.tab(t); });
+  }
+
+  lockerView() {
+    const W = innerWidth, H = innerHeight;
+    this.cam.setViewOffset(W, H, -W * 0.27, 0, W, H);
+  }
+
+  skinThumbs() {
+    if (this._thumbs) return this._thumbs;
+    const out = [];
+    try {
+      const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+      r.setSize(200, 240, false);
+      r.setPixelRatio(1);
+      const sc = new THREE.Scene();
+      sc.add(new THREE.HemisphereLight(0xffffff, 0x7080b0, 1.6));
+      const dl = new THREE.DirectionalLight(0xffffff, 2.2);
+      dl.position.set(1.5, 3, 4);
+      sc.add(dl);
+      const cam = new THREE.PerspectiveCamera(30, 200 / 240, 0.1, 20);
+      cam.position.set(0, 1.5, 2.9);
+      cam.lookAt(0, 1.38, 0);
+      SKINS.forEach((_, i) => {
+        const av = new Avatar(i);
+        av.setWeapon(null);
+        av.root.rotation.y = Math.PI;
+        sc.add(av.root);
+        r.render(sc, cam);
+        out.push(r.domElement.toDataURL('image/png'));
+        sc.remove(av.root);
+      });
+      r.dispose();
+    } catch (e) { /* ignore */ }
+    this._thumbs = out;
+    return out;
+  }
+
+  locker(p) {
+    const RAR = [['Common', '#b1b9c4'], ['Uncommon', '#5ee03a'], ['Rare', '#38b6ff'], ['Epic', '#c45cff'], ['Legendary', '#f5a43a']];
+    const TAG = ['Ready for anything the island throws at you.', 'Calm under fire, sharp in the build.', 'Always the first to land and the last to leave.', 'Fast hands and a faster trigger.', 'Victory without taking a scratch.', 'Red alert. No mercy in the storm.', 'Moves unseen through the darkest zones.', 'Pure bones, pure attitude.', 'Blue skies and a bright future.'];
+    const thumbs = this.skinThumbs();
+    let filter = -1;
+    let q = '';
+    p.innerHTML = `<div class="lk"><div class="lk-left">
+      <div class="lk-head"><h2>Selecting</h2><div class="lk-cat">Outfit<svg viewBox="0 0 64 64"><path d="M22 6c2 5 6 8 10 8s8-3 10-8l16 8-6 14-8-3v31H20V25l-8 3-6-14z" fill="#fff"/></svg></div></div>
+      <div class="lk-filter"><span id="lk-fl">Filter - All</span><div class="lk-icons"><button class="on" data-f="-1" title="All">&#8734;</button>${RAR.map((r, i) => `<button data-f="${i}" title="${r[0]}" style="--c:${r[1]}"><i></i></button>`).join('')}</div></div>
+      <div class="lk-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg><input id="lk-q" placeholder="Search" maxlength="20" autocomplete="off"></div>
+      <div class="lk-grid" id="lk-grid"></div>
+      <div class="lk-btns"><button id="lk-style">Edit Style</button><button id="lk-save">Save and Exit</button></div>
+    </div><div class="lk-info" id="lk-info"></div></div>`;
+    const grid = $('#lk-grid', p), info = $('#lk-info', p);
+    const col = (n) => '#' + n.toString(16).padStart(6, '0');
+    const showInfo = () => {
+      const i = this.profile.skin, s = SKINS[i], r = RAR[i % 5];
+      info.style.setProperty('--rc', r[1]);
+      info.innerHTML = `<div class="lk-ih"><small><em>${r[0]}</em> | Outfit</small><b>${esc(s.name)}</b></div><div class="lk-ib">${TAG[i % TAG.length]}<br>Part of the <b>${esc(s.name)}</b> set.<br>Introduced in <b>Chapter 1, Season 1</b>.</div>`;
+    };
+    const draw = () => {
+      const ids = SKINS.map((s, i) => i).filter((i) => (filter < 0 || i % 5 === filter) && SKINS[i].name.toLowerCase().includes(q));
+      grid.innerHTML = ids.length ? ids.map((i) => `<div class="lk-card${i === this.profile.skin ? ' on' : ''}" data-skin="${i}" style="--rc:${RAR[i % 5][1]}">${thumbs[i] ? `<img src="${thumbs[i]}" alt="">` : `<div class="sw" style="--c1:${col(SKINS[i].top)};--c2:${col(SKINS[i].accent)}"></div>`}<span class="flag"></span><span class="bar"></span></div>`).join('') : '<div class="lk-empty">No outfits found</div>';
+      grid.querySelectorAll('[data-skin]').forEach((c) => c.onclick = () => { this.setSkin(+c.dataset.skin); SFX.sfxClick(); draw(); showInfo(); });
+      $('#lk-fl', p).textContent = 'Filter - ' + (filter < 0 ? 'All' : RAR[filter][0]);
+    };
+    p.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filter = +b.dataset.f; p.querySelectorAll('[data-f]').forEach((x) => x.classList.toggle('on', x === b)); SFX.sfxClick(); draw(); });
+    $('#lk-q', p).oninput = (e) => { q = e.target.value.trim().toLowerCase(); draw(); };
+    $('#lk-style', p).onclick = () => { SFX.sfxClick(); this.modal('<h3>EDIT STYLE</h3><p>This outfit has no selectable styles.</p><button class="mbtn" data-close>OK</button>'); };
+    $('#lk-save', p).onclick = () => { SFX.sfxClick(); this.tab('LOBBY'); };
+    if (!this._lkEsc) {
+      this._lkEsc = true;
+      window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.el.classList.contains('locker') && e.target.tagName !== 'INPUT' && !$('#lb-modal.on', this.el)) this.tab('LOBBY'); });
+    }
+    draw();
+    showInfo();
+    p.classList.add('on');
+    this.lockerView();
   }
 
   modal(html) {
@@ -460,6 +538,6 @@ export class Lobby {
     this.slots.forEach((v, i) => { const p = v.clone().project(this.cam); this.plusEls[i].style.left = ((p.x + 1) / 2) * 100 + '%'; this.plusEls[i].style.top = rowTop; const px = ((p.x + 1) / 2) * innerWidth; this.plusEls[i].style.visibility = px < 310 || px > innerWidth - 40 ? 'hidden' : 'visible'; });
     this.app.render(this.scene, this.cam);
   }
-  resize() { this.cam.aspect = innerWidth / innerHeight; this.cam.updateProjectionMatrix(); }
+  resize() { this.cam.aspect = innerWidth / innerHeight; this.cam.updateProjectionMatrix(); if (this.el.classList.contains('locker')) this.lockerView(); }
   leave() { clearInterval(this.hiTimer); clearInterval(this.qTimer); leaveRoom(); }
 }

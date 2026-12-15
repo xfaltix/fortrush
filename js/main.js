@@ -3,6 +3,7 @@ import './settingsskin.js';
 import './lobbyskin.js';
 import './pauseskin.js';
 import './dialogskin.js';
+import './lockerskin.js';
 import './mobile.js';
 import * as THREE from 'three';
 import { makeTextures } from './textures.js';
