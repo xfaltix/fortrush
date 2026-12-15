@@ -118,7 +118,7 @@ export const BOT_NAMES = [
     'NicoFN',
     'Timo_47',
     'LucaOnTop',
-    'Benni',
+    'KürbisJan19',
     'Maximilian09',
     'Eliasツ',
     'Jonas.exe',
