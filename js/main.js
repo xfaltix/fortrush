@@ -1,5 +1,6 @@
 import './friends.js';
 import './settingsskin.js';
+import './lobbyskin.js';
 import * as THREE from 'three';
 import { makeTextures } from './textures.js';
 import { World } from './world.js';
