@@ -100,18 +100,38 @@ export function makeWeaponModel(type, rarity = 0) {
     pr([[0.4, 0.09], [0.46, 0.09], [0.47, -0.12], [0.41, -0.12]], 0.05, G1, g, 0, [[0.425, 0.06], [0.445, 0.06], [0.45, -0.09], [0.43, -0.09]]);
     g.scale.setScalar(0.85);
   } else if (type === 'scar') {
-    pr([[0.2, 0.0], [0.2, 0.13], [-0.3, 0.14], [-0.3, 0.0]], 0.075, TAN, g);
-    bx(0.04, 0.03, 0.6, dark, g, 0, 0.16, -0.05);
-    bx(0.04, 0.05, 0.07, dark, g, 0, 0.205, -0.05);
-    pr([[-0.3, 0.0], [-0.3, 0.14], [-0.62, 0.12], [-0.62, 0.02]], 0.07, G2, g);
-    bx(0.078, 0.02, 0.18, rc, g, 0, 0.07, -0.45);
-    tb(0.016, 0.016, 0.2, dark, g, -0.72, 0.07);
-    tb(0.03, 0.034, 0.1, G2, g, -0.85, 0.07);
-    pr([[0.2, 0.1], [0.5, 0.07], [0.5, -0.07], [0.42, -0.1], [0.2, -0.02]], 0.055, TAN, g);
-    bx(0.06, 0.17, 0.03, dark, g, 0, 0.0, 0.51);
-    pr([[-0.08, -0.01], [-0.2, -0.01], [-0.24, -0.22], [-0.14, -0.24]], 0.05, dark, g);
-    pr([[0.04, -0.01], [0.1, -0.01], [0.14, -0.17], [0.08, -0.18]], 0.045, dark, g);
-    pr([[-0.4, 0.0], [-0.5, 0.0], [-0.5, -0.1], [-0.43, -0.1]], 0.04, dark, g);
+    const OL = 0x56633f;
+    pr([[0.22, 0.02], [0.24, 0.12], [0.14, 0.155], [-0.32, 0.155], [-0.36, 0.12], [-0.36, 0.03], [-0.04, 0.0]], 0.075, OL, g);
+    pr([[0.2, 0.03], [0.2, -0.03], [0.0, -0.04], [-0.18, -0.04], [-0.2, 0.0], [-0.2, 0.04]], 0.07, dark, g);
+    bx(0.077, 0.03, 0.07, dark, g, 0, 0.1, 0.0);
+    bx(0.036, 0.02, 0.62, dark, g, 0, 0.17, -0.07);
+    for (let i = 0; i < 10; i++) bx(0.042, 0.012, 0.022, dark, g, 0, 0.18, 0.2 - i * 0.058);
+    bx(0.05, 0.02, 0.1, dark, g, 0, 0.19, -0.1);
+    bx(0.008, 0.07, 0.1, dark, g, 0.02, 0.225, -0.1);
+    bx(0.008, 0.07, 0.1, dark, g, -0.02, 0.225, -0.1);
+    bx(0.05, 0.012, 0.1, dark, g, 0, 0.265, -0.1);
+    const lens = bx(0.032, 0.05, 0.004, 0x44ccff, g, 0, 0.228, -0.15);
+    lens.material = new THREE.MeshBasicMaterial({ color: 0x44ccff });
+    bx(0.025, 0.025, 0.05, G1, g, 0.05, 0.12, 0.12);
+    tb(0.058, 0.05, 0.34, OL, g, -0.53, 0.075);
+    bx(0.036, 0.02, 0.34, dark, g, 0, 0.15, -0.53);
+    for (const z of [-0.45, -0.52, -0.59, -0.66]) bx(0.112, 0.018, 0.03, dark, g, 0, 0.075, z);
+    tb(0.062, 0.062, 0.02, rc, g, -0.38, 0.075);
+    bx(0.04, 0.05, 0.05, dark, g, 0, 0.115, -0.72);
+    bx(0.012, 0.06, 0.012, dark, g, 0, 0.165, -0.72);
+    tb(0.017, 0.017, 0.16, dark, g, -0.78, 0.075);
+    tb(0.03, 0.036, 0.1, dark, g, -0.9, 0.075, 0, 6);
+    tb(0.037, 0.037, 0.02, G3, g, -0.95, 0.075, 0, 6);
+    pr([[-0.06, -0.04], [-0.17, -0.04], [-0.2, -0.14], [-0.23, -0.24], [-0.3, -0.3], [-0.22, -0.31], [-0.12, -0.25], [-0.08, -0.15]], 0.05, dark, g);
+    bx(0.056, 0.012, 0.1, G2, g, 0, -0.28, -0.24, 0.45);
+    pr([[0.03, -0.02], [0.1, -0.02], [0.1, -0.08], [0.15, -0.18], [0.09, -0.2], [0.03, -0.12]], 0.046, dark, g);
+    pr([[-0.02, -0.03], [-0.04, -0.08], [0.02, -0.09], [0.04, -0.04]], 0.012, dark, g);
+    bx(0.01, 0.04, 0.012, G1, g, 0, -0.05, 0.0, 0.3);
+    pr([[-0.46, 0.02], [-0.52, 0.02], [-0.56, -0.11], [-0.5, -0.11]], 0.04, dark, g);
+    rd(0.22, 0.1, 0.42, 0.1, 0.012, dark, g, 0.03);
+    rd(0.22, 0.1, 0.42, 0.1, 0.012, dark, g, -0.03);
+    pr([[0.4, 0.13], [0.5, 0.15], [0.56, 0.1], [0.58, -0.09], [0.5, -0.13], [0.4, -0.05]], 0.055, dark, g, 0, [[0.45, 0.08], [0.52, 0.07], [0.53, -0.05], [0.47, -0.03]]);
+    bx(0.06, 0.2, 0.025, G2, g, 0, 0.0, 0.59, -0.1);
   } else if (type === 'pump') {
     pr([[0.05, 0.06], [0.5, 0.04], [0.52, -0.1], [0.4, -0.13], [0.1, -0.03]], 0.06, WOOD, g);
     pr([[0.0, -0.02], [0.07, -0.02], [0.1, -0.15], [0.03, -0.15]], 0.05, WOOD, g);
@@ -224,13 +244,33 @@ export function makeItemModel(item) {
     for (let i = 0; i < 3; i++) box(0.5, 0.12, 0.25, c, 0, 0.07 + i * 0.13, (i % 2) * 0.05, g);
   } else if (item.kind === 'consumable') {
     const t = item.type;
-    if (t === 'bandage') { const b = cyl(0.12, 0.12, 0xf0f0f0, 0, 0.12, 0, g, 0); b.rotation.z = Math.PI / 2; box(0.05, 0.05, 0.26, 0xd03030, 0, 0.12, 0, g); }
+    if (t === 'bandage') {
+      const rz = (r, len, color, x, y, z) => { const geo = new THREE.CylinderGeometry(r, r, len, 10); geo.rotateZ(Math.PI / 2); return put(geo, color, g, x, y, z); };
+      rz(0.13, 0.12, 0xf2f2f2, 0, 0.13, 0);
+      rz(0.136, 0.03, 0xe0dccc, -0.04, 0.13, 0);
+      rz(0.136, 0.03, 0xe0dccc, 0.04, 0.13, 0);
+      rz(0.138, 0.036, 0xd03030, 0, 0.13, 0);
+      rz(0.05, 0.125, 0x3a3a3a, 0, 0.13, 0);
+      bx(0.11, 0.008, 0.22, 0xf2f2f2, g, 0, 0.006, 0.2);
+      bx(0.11, 0.008, 0.03, 0xd03030, g, 0, 0.007, 0.3);
+    }
     else if (t === 'medkit') { box(0.45, 0.28, 0.3, 0xf2f2f2, 0, 0.14, 0, g); box(0.2, 0.06, 0.32, 0xd02020, 0, 0.14, 0, g); box(0.06, 0.2, 0.32, 0xd02020, 0, 0.14, 0, g); }
     else {
       const big = t === 'shield';
-      const m = new THREE.Mesh(new THREE.SphereGeometry(big ? 0.2 : 0.13, 12, 8), new THREE.MeshPhongMaterial({ color: 0x3aa8ff, emissive: 0x1a5aff, emissiveIntensity: 0.5, transparent: true, opacity: 0.9 }));
-      m.position.y = big ? 0.2 : 0.13; g.add(m);
-      cyl(0.05, 0.12, 0xd0d0d0, 0, big ? 0.43 : 0.3, 0, g, 0);
+      const k = big ? 1 : 0.65;
+      const glass = new THREE.MeshPhongMaterial({ color: 0x3aa8ff, emissive: 0x1a5aff, emissiveIntensity: 0.5, transparent: true, opacity: 0.9, flatShading: true });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.2 * k, 8, 6), glass);
+      body.position.y = 0.2 * k; body.castShadow = true; g.add(body);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * k, 0.085 * k, 0.16 * k, 8), glass);
+      neck.position.y = 0.4 * k; g.add(neck);
+      put(new THREE.CylinderGeometry(0.075 * k, 0.075 * k, 0.03 * k, 8), 0xe0b030, g, 0, 0.49 * k, 0);
+      put(new THREE.CylinderGeometry(0.05 * k, 0.04 * k, 0.07 * k, 8), 0x8a5a2a, g, 0, 0.545 * k, 0);
+      const shine = new THREE.Mesh(new THREE.BoxGeometry(0.04 * k, 0.1 * k, 0.012), new THREE.MeshBasicMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.7 }));
+      shine.position.set(-0.07 * k, 0.26 * k, 0.17 * k); shine.rotation.z = 0.4; g.add(shine);
+      if (big) {
+        const badge = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), new THREE.MeshBasicMaterial({ color: 0xbfe4ff }));
+        badge.position.set(0, 0.2, 0.19); badge.scale.set(1, 1.2, 0.3); g.add(badge);
+      }
     }
   }
   return g;
@@ -238,13 +278,23 @@ export function makeItemModel(item) {
 
 export function makeChestModel() {
   const g = new THREE.Group();
-  box(1.0, 0.5, 0.6, 0x7a4e24, 0, 0.25, 0, g);
-  box(1.04, 0.08, 0.64, 0xe0b030, 0, 0.5, 0, g);
+  const wood = 0x7a4e24, wood2 = 0x8a5a2a, gold = 0xe0b030, gold2 = 0xf0d050, iron = 0x3a3a40;
+  bx(1.0, 0.46, 0.6, wood, g, 0, 0.25, 0);
+  bx(1.04, 0.06, 0.64, iron, g, 0, 0.03, 0);
+  for (const y of [0.14, 0.26, 0.38]) bx(1.012, 0.012, 0.612, 0x5a3818, g, 0, y, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(0.09, 0.5, 0.09, iron, g, sx * 0.48, 0.25, sz * 0.28);
+  for (const x of [-0.3, 0.3]) bx(0.09, 0.46, 0.64, gold, g, x, 0.25, 0);
+  bx(1.04, 0.06, 0.64, gold, g, 0, 0.49, 0);
   const lid = new THREE.Group();
   lid.position.set(0, 0.52, 0.3);
-  box(1.0, 0.22, 0.6, 0x8a5a2a, 0, 0.1, -0.3, lid);
-  box(1.04, 0.05, 0.64, 0xe0b030, 0, 0.22, -0.3, lid);
-  box(0.14, 0.18, 0.06, 0xf0d050, 0, 0.0, -0.62, lid);
+  const arc = (k) => { const pts = []; for (let i = 0; i <= 6; i++) { const a = Math.PI * i / 6; pts.push([-0.3 + 0.3 * k * Math.cos(a), 0.24 * k * Math.sin(a)]); } return pts; };
+  pr(arc(1), 1.0, wood2, lid);
+  for (const x of [-0.3, 0.3]) pr(arc(1.06), 0.09, gold, lid, x);
+  pr(arc(1.03), 0.06, iron, lid, -0.48);
+  pr(arc(1.03), 0.06, iron, lid, 0.48);
+  bx(0.2, 0.17, 0.05, gold2, lid, 0, 0.02, -0.61);
+  bx(0.05, 0.06, 0.012, iron, lid, 0, 0.02, -0.64);
+  bx(0.2, 0.04, 0.05, gold, lid, 0, 0.12, -0.6);
   g.add(lid);
   g.userData.lid = lid;
   return g;
