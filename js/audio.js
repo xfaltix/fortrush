@@ -65,7 +65,7 @@ function tone(freq, vol, dec, type = 'sine', delay = 0, slide = 0) {
 // ---------------------------------------------------------------------------
 const SAMPLE_LIST = {
   ar: 1, scar: 1, smg: 1, pistol: 1, pump: 1, sniper: 1,
-  knockback: 1, ak47: 1, famas: 1,
+  knockback: 1, ak47: 1, famas: 1, storm: 1,
   far_rifle: 1, far_shotgun: 1, far_sniper: 1, far_pistol: 1,
   reload_ar: 1, reload_pistol: 1, pump_cock: 1,
   step_grass: 5, step_wood: 5, step_stone: 5,
@@ -238,6 +238,7 @@ export function sfxReload(type = 'ar') {
   const n = type === 'pump' ? 'pump_cock' : type === 'pistol' || type === 'smg' || type === 'knockback' ? 'reload_pistol' : 'reload_ar';
   if (!play(n, { vol: 0.55, jitter: false })) { tone(400, 0.1, 0.05, 'square'); tone(300, 0.1, 0.05, 'square', 0.25); tone(500, 0.1, 0.05, 'square', 0.6); }
 }
+export function sfxStormWarn() { play('storm', { vol: 0.8, jitter: false, delay: 0.01 }); }
 export function sfxBoom(pos) {
   const d = distTo(pos);
   if (d > 90) return;

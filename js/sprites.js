@@ -342,16 +342,6 @@ export class Sprites {
     this.badge.classList.toggle('on', !!html);
   }
 
-  drawMap(c, toS, r) {
-    for (const s of this.list) {
-      if (s.owner) continue;
-      const [x, y] = toS(s.pos.x, s.pos.z);
-      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
-      c.fillStyle = KINDS[s.kind].color; c.fill();
-      c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
-    }
-  }
-
   dispose() {
     on('sprite', null); on('spfx', null);
     this.badge?.remove();

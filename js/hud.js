@@ -6,6 +6,7 @@ import { input } from './input.js';
 import { settings, keyName, onSettings } from './settings.js';
 import { EMOTES } from './character.js';
 import { InventoryUI } from './inventory.js';
+import * as SFX from './audio.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const EMOTE_ICON = {
@@ -215,6 +216,9 @@ export class HUD {
       if (st.status === 'wait' && st.timeLeft < 60 && st.timeLeft > 0 && Math.floor(mt) % 20 < 5) msg = `Storm eye shrinks in <b>${fmtT(st.timeLeft)}</b>`;
       if (st.status === 'shrink' && Math.floor(mt) % 20 < 4) msg = '<span class="purple">The storm eye is shrinking!</span>';
     }
+    const warn = msg && l.phase === 'ground' && st.shown ? st.status : '';
+    if (warn && warn !== this.stormWarn) SFX.sfxStormWarn();
+    this.stormWarn = warn;
     const cm = $('#centermsg', this.el);
     if (cm._v !== msg) { cm.innerHTML = msg; cm._v = msg; cm.classList.toggle('on', !!msg); }
     // in storm vignette
@@ -352,7 +356,6 @@ export class HUD {
     const toS = (x, z) => [((x / MAP_SIZE + 0.5) * img.width - sx) / (view * ppm) * S, ((z / MAP_SIZE + 0.5) * img.height - sy) / (view * ppm) * S];
     const k = S / view;
     this.drawStorm(c, m, toS, k, S);
-    m.sprites.drawMap(c, toS, 5);
     // bus path
     if (l.phase === 'bus' || l.phase === 'sky') this.drawBusLine(c, m, toS);
     // player arrow
@@ -389,7 +392,6 @@ export class HUD {
     c.drawImage(img, 0, 0, S, S);
     const toS = (x, z) => [(x / MAP_SIZE + 0.5) * S, (z / MAP_SIZE + 0.5) * S];
     this.drawStorm(c, m, toS, S / MAP_SIZE, S);
-    m.sprites.drawMap(c, toS, 6);
     if (m.mt < m.busDur + 5) this.drawBusLine(c, m, toS);
     // grid
     c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = 1;
