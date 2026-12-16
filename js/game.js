@@ -748,7 +748,12 @@ export class Match {
       if (e.pos.y + PH > c) { e.pos.y = c - PH; e.vel.y = 0; }
     }
     const step = e.onGround ? 0.75 : 0.3;
-    const g = W.groundAt(e.pos.x, e.pos.z, Math.max(oldY, e.pos.y), step);
+    let g = W.groundAt(e.pos.x, e.pos.z, Math.max(oldY, e.pos.y), step);
+    if (g > oldY + 0.02 && W.builds.ceilingAt(e.pos.x, e.pos.z, oldY + PH - 0.05) < g + PH) {
+      // walking up a ramp / ledge would push the head into a floor or ramp above: block the move instead of clipping through
+      e.pos.x = px0; e.pos.z = pz0; e.vel.x = e.vel.z = 0;
+      g = W.groundAt(px0, pz0, Math.max(oldY, e.pos.y), step);
+    }
     if (e.pos.y <= g) {
       if (e.vel.y < -21 && !e.onGround) {
         const fd = Math.round((-e.vel.y - 21) * 6);
@@ -805,6 +810,10 @@ export class Match {
       const rel = h - e.pos.y;
       if (!(rel > 0.5 && rel < 1.95)) continue;
       if (W.builds.ceilingAt(px, pz, h + 0.05) < h + PH) continue;
+      // a floor / ramp above your head blocks the climb (otherwise you pop up through it)
+      if (W.builds.ceilingAt(e.pos.x, e.pos.z, e.pos.y + PH - 0.05) < h + PH) continue;
+      // the surface must not rise towards you (back / underside of a ramp): you can't climb up through an overhang
+      if (W.groundAt(px - fx * 0.2, pz - fz * 0.2, h + 1.5, 0) > h + 0.15) continue;
       const test = new THREE.Vector3(px, h + 0.02, pz);
       W.collide(test, PR, PH);
       if (Math.hypot(test.x - px, test.z - pz) > 0.25) continue;
