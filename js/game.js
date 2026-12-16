@@ -104,7 +104,7 @@ export class Match {
     this.result = null;
     this.camYaw = 0; this.camPitch = -0.1;
     this.inv = { slots: [null, null, null, null, null], sel: -1, ammo: { light: 0, medium: 0, heavy: 0, shells: 0 }, mats: { wood: 0, stone: 0, metal: 0 }, mat: 'wood' };
-    this.buildMode = false; this.buildType = 'wall';
+    this.buildMode = false; this.buildType = 'wall'; this.buildRot = 0;
     this.editing = null; this.editTarget = null;
     this.emote = null; this.wheel = null;
     this.fireCd = 0; this.burstQ = null; this.reloading = null; this.using = null; this.chestOpen = null;
@@ -737,7 +737,7 @@ export class Match {
     const px0 = e.pos.x, pz0 = e.pos.z;
     // sub-steps so fast movement / low frame rates can't tunnel through thin walls
     const mv = Math.hypot(e.vel.x, e.vel.z) * dt, nSub = Math.min(10, Math.max(1, Math.ceil(mv / 0.2)));
-    for (let i = 0; i < nSub; i++) { e.pos.x += e.vel.x * dt / nSub; e.pos.z += e.vel.z * dt / nSub; W.collide(e.pos, PR, PH); }
+    for (let i = 0; i < nSub; i++) { e.pos.x += e.vel.x * dt / nSub; e.pos.z += e.vel.z * dt / nSub; W.collide(e.pos, PR, PH, e.onGround ? 0.75 : 0.3); }
     if (e.slide && dt > 0) { const real = Math.hypot(e.pos.x - px0, e.pos.z - pz0) / dt; if (real < e.slide.sp * 0.6) e.slide.sp = Math.max(0, real); }
     e.pos.y += e.vel.y * dt;
     // ceiling
@@ -1055,9 +1055,10 @@ export class Match {
     if (this.buildMode) {
       this.aiming = false;
       if (input.rmbPressed) { const ms = ['wood', 'stone', 'metal']; inv.mat = ms[(ms.indexOf(inv.mat) + 1) % 3]; SFX.sfxClick(); }
-      const plc = B.placement(this.buildType, l.pos, this.camYaw, this.camPitch);
+      if (P.has(KB.rotate)) { this.buildRot = (this.buildRot + 1) & 3; SFX.sfxClick(); } // rotate stairs (key is rebindable in settings)
+      const plc = B.placement(this.buildType, l.pos, this.camYaw, this.camPitch, this.buildRot);
       const key = BuildSystem.key(plc.type, plc.ix, plc.iy, plc.iz, plc.dir);
-      const valid = !B.has(key) && inv.mats[inv.mat] >= 10;
+      const valid = B.canPlace(plc) && inv.mats[inv.mat] >= 10;
       B.showGhost(this.buildType, plc, valid);
       this.ghostPlc = plc;
       if (input.lmb && valid && this.fireCd <= 0) {
