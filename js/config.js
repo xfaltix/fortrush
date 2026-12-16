@@ -158,7 +158,7 @@ export const BOT_NAMES = [
     'OnkelDieter',
     'HansPeter69',
     'Marinaistaufgestanden',
-    'Toadie1991'
+    'Toadie1991',
 
     // Random / realistische Usernames
     'itsmarlon',
