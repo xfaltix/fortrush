@@ -1,11 +1,14 @@
-// Low-poly CC0 props (Kenney Car Kit + Survival Kit, https://kenney.nl) loaded as glTF
+// Eigene Props als GLB (abgerundete Kanten, Farben und Umgebungsschatten in den Eckpunkten, Nah- und Fernstufe), loaded as glTF
 // and rendered as InstancedMeshes. Collision/harvest data is created synchronously by world.js,
 // the visuals are attached once the models are loaded (with a procedural fallback).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CulledInstances } from './cull.js';
+import { ATMO } from './atmosphere.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// Höhe der Automodelle (gestapelte Schrottautos liegen aufeinander)
+export const CAR_H = [1.47, 1.83, 1.42, 1.89, 1.6, 1.64, 1.87, 1.94];
 const BASE = new URL('../assets/models/', import.meta.url).href;
 
 // w/h/d = collision box in metres (the model is fitted into it)
@@ -76,6 +79,7 @@ export function loadFitted(file, w, h, d, alongZ = false) {
   const key = file + w + h + d + alongZ;
   if (cache.has(key)) return cache.get(key);
   const pr = loader.loadAsync(BASE + file).then((gltf) => {
+    if (gltf.scene.getObjectByName('fern')) return bakeOwn(gltf, w, h, d, alongZ);
     gltf.scene.updateMatrixWorld(true);
     const geos = []; let map = null;
     gltf.scene.traverse((o) => {
@@ -115,9 +119,42 @@ export function loadFitted(file, w, h, d, alongZ = false) {
   return pr;
 }
 
+// Material der eigenen GLBs: uv.x = Rauheit, uv.y = Spiegelung (Lack, Glas, Chrom spiegeln den Himmel der aktuellen Tageszeit)
+let propMat = null;
+function propMaterial() {
+  if (propMat) return propMat;
+  propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  propMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSkyCol = ATMO.uSkyCol; sh.uniforms.uLight = ATMO.uLight;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uv2p; varying vec2 vRG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRG = uv2p;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRG; uniform vec3 uSkyCol; uniform float uLight;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vRG.x, 0.24, 1.0);')
+      .replace('#include <opaque_fragment>', `vec3 nW = inverseTransformDirection(normal, viewMatrix), vW = inverseTransformDirection(normalize(vViewPosition), viewMatrix), rW = reflect(-vW, nW);
+        float fr = 0.07 + 0.93 * pow(1.0 - clamp(dot(nW, vW), 0.0, 1.0), 4.0), up = smoothstep(-0.12, 0.5, rW.y);
+        vec3 env = mix(vec3(0.10, 0.09, 0.07) * uLight, uSkyCol * (0.75 + 0.5 * smoothstep(0.35, 0.95, rW.y)), up);
+        outgoingLight += env * vRG.y * fr * 0.9;
+        #include <opaque_fragment>`);
+  };
+  return propMat;
+}
+// GLB mit Nah- und Fernstufe ({ geo, far, mat }), in den Kasten w*h*d eingepasst
+function bakeOwn(gltf, w, h, d, stretch) {
+  const out = {}; let s = null, c = null;
+  for (const name of ['nah', 'fern']) {
+    const src = gltf.scene.getObjectByName(name).geometry, n = src.attributes.position.count, g = new THREE.BufferGeometry();
+    const get = (a, k) => { const o = new Float32Array(n * k); for (let i = 0; i < n; i++) { o[i * k] = a.getX(i); o[i * k + 1] = a.getY(i); if (k > 2) o[i * k + 2] = a.getZ(i); } return new THREE.BufferAttribute(o, k); };
+    if (!out.nah) for (const [to, from, k] of [['position', 'position', 3], ['normal', 'normal', 3], ['color', 'color', 3], ['uv2p', 'uv', 2]]) g.setAttribute(to, get(src.attributes[from], k));
+    else for (const a in out.nah.attributes) g.setAttribute(a, out.nah.attributes[a]);
+    g.setIndex(src.index); 
+    if (!out.nah) { g.computeBoundingBox(); const bb = g.boundingBox, z = bb.getSize(new THREE.Vector3()); c = bb.getCenter(new THREE.Vector3()); s = Math.min(w / z.x, h / z.y, d / z.z); if (stretch) s = Math.min(1, s); g.translate(-c.x, -bb.min.y, -c.z); g.scale(s, s, s); }
+    out[name] = g;
+  }
+  return { geo: out.nah, far: out.fern, mat: propMaterial() };
+}
+
 // build one InstancedMesh per model for a list of placements [{m: Matrix4, view: {}}]
 export async function instanceAll(scene, file, w, h, d, items, alongZ = false, tint = null, maxDist = 400) {
-  const { geo, mat } = await loadFitted(file, w, h, d, alongZ);
+  const { geo, far, mat } = await loadFitted(file, w, h, d, alongZ);
   const im = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length));
   im.count = items.length; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
   const col = new THREE.Color();
@@ -127,6 +164,7 @@ export async function instanceAll(scene, file, w, h, d, items, alongZ = false, t
     it.view.mesh = im; it.view.j = j;
   });
   scene.add(im);
-  new CulledInstances(im, [[geo, maxDist]], Math.hypot(w, h, d) * 0.6);
+  const ci = new CulledInstances(im, far ? [[geo, Math.min(maxDist * 0.45, alongZ ? 42 : 34)], [far, maxDist]] : [[geo, maxDist]], Math.hypot(w, h, d) * 0.6);
+  for (const L of ci.lods) L.m.castShadow = true; // auch die Fernstufe wirft Schatten
   return im;
 }

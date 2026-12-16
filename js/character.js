@@ -227,7 +227,7 @@ export class Avatar {
     else if (em === 'wave') out(this.armL, this.armR, this.elbowR);
     else if (em === 'takel') out(this.armR);
     else if (em === 'floss') { this.armL.rotation.z -= 0.7; this.armR.rotation.z += 0.7; this.legL.rotation.z -= 0.16; this.legR.rotation.z += 0.16; }
-    const hold = !em && !st.unarmed && !st.building && !st.mantle && st.phase !== 'sky' && st.phase !== 'glide';
+    const hold = !em && !st.downed && !st.revive && !st.unarmed && !st.building && !st.mantle && st.phase !== 'sky' && st.phase !== 'glide';
     this.smooth(dt, st);
     if (hold && !this.item && this.weaponType !== 'pickaxe') { const r = this.recoil; this.gunPivot.position.z += r * 0.055; this.gunPivot.rotateX(r * 0.1); } // Rückstoß ungeglättet = knackig
     if (hold) this.holdWeapon(dt, st); else { this.ikL = this.ikR = 0; }
@@ -282,6 +282,20 @@ export class Avatar {
       this.glider.rotation.x = Math.sin(this.t * 1.3) * 0.04;
       this.gunPivot.visible = false;
       if (this.cape) this.cape.rotation.x = 0.9 + sw * 0.1;
+      return;
+    }
+
+    if (st.downed) { this.emote = null; this.poseDowned(dt, st); return; }
+    if (st.revive) {
+      // neben dem Partner knien, beide Hände arbeiten
+      const w = Math.sin(this.t * 5.5), w2 = Math.sin(this.t * 5.5 + 1.8);
+      this.hips.position.y = 0.5; this.hips.rotation.x = -0.12;
+      this.legL.rotation.set(1.45, 0, -0.16); this.kneeL.rotation.x = -1.5; this.footL.rotation.x = 0.1;
+      this.legR.rotation.set(0.05, 0, 0.14); this.kneeR.rotation.x = -1.5; this.footR.rotation.x = -0.6;
+      this.spine.rotation.x = -0.6 + w * 0.03; this.headG.rotation.x = -0.1;
+      this.armL.rotation.set(1.15 + w * 0.16, 0, 0.12); this.elbowL.rotation.x = 0.45 - w * 0.2;
+      this.armR.rotation.set(1.15 + w2 * 0.16, 0, -0.12); this.elbowR.rotation.x = 0.45 - w2 * 0.2;
+      this.gunPivot.visible = false;
       return;
     }
 
@@ -412,6 +426,24 @@ export class Avatar {
     this.headG.rotation.x = pitch * 0.55 - clamp(this.spine.rotation.x, -0.5, 0.3) * 0.7 + (st.slide ? -0.35 : 0) + (this.item ? ease(this.useT) * (this.weaponType === 'shield' || this.weaponType === 'minishield' ? 0.3 : -0.35) : 0);
     if (st.idle) this.headG.rotation.y = Math.sin(this.t * 0.5) * 0.18;
     if (this.flash > 0) this.flash -= dt;
+  }
+
+  // am Boden: auf allen vieren krabbeln
+  poseDowned(dt, st) {
+    const mv = clamp(st.speed / 1.5, 0, 1), b = Math.sin(this.t * 2.6) * 0.02;
+    this.crawl = (this.crawl || 0) + dt * (2 + st.speed * 3.4) * mv;
+    const s = Math.sin(this.crawl) * mv, c = Math.cos(this.crawl) * mv, T = 1.3;
+    this.body.position.z = 0.28;
+    this.hips.position.y = 0.47 + Math.abs(c) * 0.015; this.hips.rotation.set(-T, s * 0.1, 0);
+    this.spine.rotation.set(0.05 + b, 0, -s * 0.12);
+    this.legL.rotation.set(T + 0.05 + s * 0.42, 0, -0.1); this.legR.rotation.set(T + 0.05 - s * 0.42, 0, 0.1);
+    this.kneeL.rotation.x = -1.5 - Math.max(0, c) * 0.25; this.kneeR.rotation.x = -1.5 - Math.max(0, -c) * 0.25;
+    this.footL.rotation.x = -0.75; this.footR.rotation.x = -0.75;
+    this.armL.rotation.set(T + 0.1 - s * 0.36, 0, -0.12); this.armR.rotation.set(T + 0.1 + s * 0.36, 0, 0.12);
+    this.elbowL.rotation.x = 0.12 + Math.max(0, -c) * 0.5; this.elbowR.rotation.x = 0.12 + Math.max(0, c) * 0.5;
+    this.headG.rotation.x = 0.75 + (st.pitch || 0) * 0.3 + b * 2;
+    this.gunPivot.visible = false;
+    if (this.cape) this.cape.rotation.x = 0.1;
   }
 
   poseEmote(id, t) {

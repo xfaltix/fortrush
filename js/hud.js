@@ -6,6 +6,8 @@ import { input } from './input.js';
 import { settings, keyName, onSettings } from './settings.js';
 import { EMOTES } from './character.js';
 import { InventoryUI } from './inventory.js';
+import { DOWN } from './duo.js';
+import { openBoard } from './ranked.js';
 import * as SFX from './audio.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -38,6 +40,7 @@ export class HUD {
     this.invUI = new InventoryUI(this);
     $('#btn-lobby', this.el).onclick = () => app.returnToLobby();
     $('#btn-lobby2', this.el).onclick = () => app.returnToLobby();
+    $('#pm-board', this.el).onclick = () => openBoard();
     $('#btn-spec', this.el).onclick = () => { $('#death', this.el).classList.add('min'); };
     $('#pm-resume', this.el).onclick = () => app.togglePause(false);
     $('#pm-lobby', this.el).onclick = () => app.returnToLobby();
@@ -123,6 +126,37 @@ export class HUD {
     $('#matchid', this.el).textContent = (m.seed >>> 0).toString(16) + 'a50dd74943a3e71d8d84fa3068'.slice(0, 18);
     $('#sq-name', this.el).textContent = m.local.name;
     this.lastSlots = '';
+    this.el.querySelectorAll('.rb-sum').forEach((e) => { e.innerHTML = ''; }); this._rb = true;
+    $('#death', this.el).classList.remove('min');
+    const M = m.duo ? m.local.mate : null;
+    $('#mate', this.el).classList.toggle('on', !!M); if (M) $('#mt-name', this.el).textContent = M.name;
+    $('#matepin b', this.el).textContent = M ? M.name : '';
+    $('#matepin', this.el).className = ''; $('#downed', this.el).classList.remove('on');
+  }
+  /** Duo: Partner-Anzeige, Marker in der Welt und K.-o.-Bildschirm */
+  updateDuo(m) {
+    const l = m.local, M = l.mate, pin = $('#matepin', this.el), dn = $('#downed', this.el), box = $('#mate', this.el);
+    if (M) {
+      const state = !M.alive ? 'out' : M.downed ? 'down' : '';
+      if (box.dataset.s !== state) box.dataset.s = state;
+      $('#mt-sh', this.el).style.width = (M.alive ? M.shield : 0) + '%'; $('#mt-hp', this.el).style.width = (M.alive ? M.hp : 0) + '%';
+      const tx = !M.alive ? 'ELIMINATED' : M.downed ? (M.revive ? 'BEING REVIVED' : 'KNOCKED OUT') : ''; const te = $('#mt-st', this.el); if (te.textContent !== tx) te.textContent = tx;
+      const show = M.alive && M.phase !== 'bus' && l.phase !== 'bus' && l.alive;
+      if (show) {
+        const cam = this.app.camera, p = this._pin || (this._pin = M.pos.clone()); p.copy(M.pos); p.y += M.downed ? 1.35 : 2.25; p.project(cam);
+        let x = p.x, y = -p.y; const behind = p.z > 1; if (behind) { x = -x; y = 0.8; }
+        x = Math.max(-0.94, Math.min(0.94, x)); y = Math.max(-0.82, Math.min(0.8, y));
+        pin.style.transform = `translate(${(x * 0.5 + 0.5) * innerWidth}px, ${(y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -100%)`;
+        const d = Math.round(M.pos.distanceTo(l.pos)), t = M.downed ? `${Math.max(0, Math.ceil(M.hp))} HP · ${d} m` : `${d} m`; const pe = pin.querySelector('small'); if (pe.textContent !== t) pe.textContent = t;
+      }
+      const cl = (show ? 'on' : '') + (M.downed ? ' down' : ''); if (pin.className !== cl) pin.className = cl;
+    }
+    const on = l.alive && !!l.downed; dn.classList.toggle('on', on); this.el.classList.toggle('isdown', on);
+    if (on) {
+      const r = l.revive, by = r && m.ents.get(r.by), t = r ? `${by ? by.name : 'Teammate'} is reviving you` : `Crawl to ${M ? M.name : 'your teammate'}`;
+      const e = dn.querySelector('span'); if (e.textContent !== t) e.textContent = t;
+      dn.querySelector('i').style.width = (r ? r.p * 100 : Math.max(0, l.hp)) + '%'; dn.classList.toggle('rev', !!r);
+    }
   }
   exit() { this.invUI.hide(); this.el.classList.remove('on'); this.m = null; $('#bigmap', this.el).classList.remove('on'); $('#pause', this.el).classList.remove('on'); }
 
@@ -139,9 +173,9 @@ export class HUD {
     setTimeout(() => d.remove(), 6600);
   }
   toast(t) { const e = $('#toast', this.el); e.textContent = t; e.classList.add('on'); this.toastT = 1.6; }
-  elimBanner(name) {
+  elimBanner(name, label = 'ELIMINATED') {
     const e = $('#elim', this.el);
-    e.innerHTML = `<span class="lbl">ELIMINATED</span> <span class="nm">${esc(name)}</span>`;
+    e.innerHTML = `<span class="lbl">${label}</span> <span class="nm">${esc(name)}</span>`;
     e.classList.remove('on'); void e.offsetWidth; e.classList.add('on');
   }
   hurt() { const e = $('#hurt', this.el); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
@@ -168,14 +202,17 @@ export class HUD {
   showDeath(r) {
     this.el.classList.add('dead');
     const d = $('#death', this.el);
-    $('#d-place', d).textContent = '#' + r.place;
+    $('#d-place', d).textContent = r.place ? '#' + r.place : 'OUT';
+    $('.dtitle', d).textContent = r.mateAlive ? 'YOUR TEAMMATE IS STILL FIGHTING' : this.m.duo ? 'YOUR DUO PLACED' : 'YOU PLACED';
+    $('#btn-spec', d).textContent = r.mateAlive ? 'Watch Teammate' : 'Spectate';
     $('#d-by', d).innerHTML = r.killer ? `Eliminated by <b>${esc(r.killer)}</b>` : 'You were eliminated';
     $('#d-kills', d).textContent = r.kills;
     $('#d-dmg', d).textContent = this.m.stats.damage;
     $('#d-built', d).textContent = this.m.stats.built;
-    d.className = 'overlay on';
+    d.className = 'overlay on' + (d.classList.contains('min') ? ' min' : '');
   }
   showVictory(r) {
+    this.el.classList.remove('dead'); $('#death', this.el).className = 'overlay';
     this.el.classList.add('victory');
     $('#victory', this.el).className = 'overlay on';
     $('#v-kills', this.el).textContent = r.kills;
@@ -264,10 +301,14 @@ export class HUD {
     if (m.reloading) { prog = 1 - m.reloading.t / m.reloading.total; label = 'Reloading'; }
     if (m.using) { prog = 1 - m.using.t / m.using.total; label = 'Using ' + CONSUMABLES[m.using.slot.type].name; }
     if (m.chestOpen) { prog = 1 - m.chestOpen.t / 0.5; label = 'Searching'; }
-    if (prog !== null) { pr.classList.add('on'); pr.style.setProperty('--p', prog); $('#progress span', this.el).textContent = label + ' ' + Math.max(0, (m.reloading?.t ?? m.using?.t ?? m.chestOpen?.t ?? 0)).toFixed(1); }
+    const rv = m.reviving || (l.downed && l.revive ? { t: l.revive.p * DOWN.revive } : null), left = rv ? DOWN.revive - rv.t : null;
+    if (rv) { prog = rv.t / DOWN.revive; label = m.reviving ? 'Reviving ' + m.reviving.e.name : 'Being revived'; }
+    if (prog !== null) { pr.classList.add('on'); pr.style.setProperty('--p', prog); $('#progress span', this.el).textContent = label + ' ' + Math.max(0, (left ?? m.reloading?.t ?? m.using?.t ?? m.chestOpen?.t ?? 0)).toFixed(1); }
     else pr.classList.remove('on');
     // prompt
     this.updatePrompt(m);
+    if (m.rebirth || this._rb) { this._rb = m.rebirth; m.hudRebirth(); }
+    if (m.duo) this.updateDuo(m); else this.el.classList.remove('isdown');
     // toast
     if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) $('#toast', this.el).classList.remove('on'); }
     // damage numbers
@@ -293,11 +334,13 @@ export class HUD {
     const p = m.prompt;
     if (!p || !m.local.alive) { el.classList.remove('on'); this._pk = null; return; }
     const it = p.item;
-    const key = p.kind === 'chest' ? 'chest' : p.kind === 'sprite' ? 'sprite' + p.sprite.i : it.id + p.full;
+    const key = p.kind === 'chest' ? 'chest' : p.kind === 'sprite' ? 'sprite' + p.sprite.i : p.kind === 'revive' ? 'revive' + p.e.id : it.id + p.full;
     if (this._pk !== key) {
       this._pk = key;
       if (p.kind === 'chest') {
         el.innerHTML = `<div class="pcard chest"><div class="ph">${input.touch ? 'Hold here' : `Hold <kbd>${keyName(settings.keys.interact)}</kbd>`} to Search</div><div class="pn">CHEST</div></div>`;
+      } else if (p.kind === 'revive') {
+        el.innerHTML = `<div class="pcard chest revive"><div class="ph">${input.touch ? 'Hold here' : `Hold <kbd>${keyName(settings.keys.interact)}</kbd>`} to Revive</div><div class="pn">${esc(p.e.name)}</div></div>`;
       } else if (p.kind === 'sprite') {
         el.innerHTML = `<div class="pcard chest"><div class="ph"><kbd>${keyName(settings.keys.interact)}</kbd> Mitnehmen · ${p.info.power}</div><div class="pn">${p.info.icon} ${p.info.name.toUpperCase()}</div></div>`;
       } else {
@@ -360,6 +403,7 @@ export class HUD {
     if (l.phase === 'bus' || l.phase === 'sky') this.drawBusLine(c, m, toS);
     // player arrow
     const [px, py] = toS(tgt.pos.x, tgt.pos.z);
+    this.drawMate(c, m, toS, S, 7);
     this.drawArrow(c, px, py, m.camYaw, 9);
   }
 
@@ -386,6 +430,14 @@ export class HUD {
     c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 2; c.stroke(); c.fill(); c.restore();
   }
 
+  drawMate(c, m, toS, S, s) {
+    const M = m.duo && m.local.mate; if (!M || !M.alive || M === m.spectate) return;
+    let [x, y] = toS(M.pos.x, M.pos.z); x = Math.max(s, Math.min(S - s, x)); y = Math.max(s, Math.min(S - s, y));
+    c.save(); c.translate(x, y); c.strokeStyle = 'rgba(0,0,0,.75)'; c.lineWidth = 2;
+    if (M.downed) { c.fillStyle = '#ff4a4a'; c.beginPath(); c.arc(0, 0, s, 0, 7); c.stroke(); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-s * 0.5, 0); c.lineTo(s * 0.5, 0); c.moveTo(0, -s * 0.5); c.lineTo(0, s * 0.5); c.stroke(); } else { c.rotate(-M.yaw); c.fillStyle = '#ffd23a'; c.beginPath(); c.moveTo(0, -s * 1.2); c.lineTo(s * 0.8, s); c.lineTo(0, s * 0.45); c.lineTo(-s * 0.8, s); c.closePath(); c.stroke(); c.fill(); }
+    c.restore();
+  }
+
   drawBigMap(m) {
     const c = this.bigc, S = this.big.width;
     const img = this.app.world.mapLabeled;
@@ -400,6 +452,7 @@ export class HUD {
     const l = m.local;
     const tgt = !l.alive && m.spectate ? m.spectate : l;
     const [px, py] = toS(tgt.pos.x, tgt.pos.z);
+    this.drawMate(c, m, toS, S, 9);
     this.drawArrow(c, px, py, m.camYaw, 11);
   }
   setMap(open) { $('#bigmap', this.el).classList.toggle('on', open); if (open && this.m) this.drawBigMap(this.m); }
@@ -414,6 +467,11 @@ const TEMPLATE = `
 <div id="matchid"></div>
 <div id="squad"><span class="spk">${ICON.speaker}</span><span class="dia"></span><span id="sq-name">Player</span>
   <div class="sqbars"><div class="sb sh"><i id="sq-sh"></i></div><div class="sb hp"><i id="sq-hp"></i></div></div></div>
+<div id="mate"><span class="dia"></span><b id="mt-name"></b><em id="mt-st"></em><div class="sqbars"><div class="sb sh"><i id="mt-sh"></i></div><div class="sb hp"><i id="mt-hp"></i></div></div></div>
+<div id="matepin"><b></b><small></small><i></i></div>
+<div id="downed"><h3>KNOCKED OUT</h3><span></span><div class="db"><i></i></div></div>
+<div id="rebirth"><div id="rb-rank"></div><div><small>RESPAWNS</small><span id="rb-left">2</span><span id="rb-pips"></span></div><div><small>RESPAWNS END</small><span id="rb-time">5:30</span></div><div><small>POINTS</small><span id="rb-pts">0</span></div></div>
+<div id="rbwait"><span id="rbw-by"></span><h3>RESPAWNING IN</h3><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45"/><circle cx="50" cy="50" r="45"/></svg><b id="rbw-t">20</b></div><span id="rbw-n"></span></div>
 <div id="feed"></div>
 <div id="compass"><div class="tri"></div><canvas width="620" height="56"></canvas></div>
 <div id="tr">
@@ -451,13 +509,14 @@ const TEMPLATE = `
 <div id="pause" class="overlay"><div class="pm"><div class="pm-top"><h2>GAME MENU</h2></div>
   <div class="pm-body"><button id="pm-resume">Resume</button>
   <button id="pm-settings">Settings</button>
+  <button id="pm-board">Rebirth Leaderboard</button>
   <h3 class="pm-h">Controls</h3>
   <div class="pm-keys"><div><kbd>WASD</kbd><span>Move</span></div><div><kbd>Space</kbd><span>Jump</span></div><div><kbd>Shift</kbd><span>Crouch</span></div><div><kbd>LMB</kbd><span>Fire</span></div><div><kbd>RMB</kbd><span>Aim</span></div><div><kbd>R</kbd><span>Reload</span></div><div><kbd>E</kbd><span>Interact</span></div><div><kbd>1–5</kbd><span>Slots</span></div><div><kbd>F</kbd><span>Pickaxe</span></div><div><kbd>Q</kbd><span>Wall</span></div><div><kbd>X</kbd><span>Floor</span></div><div><kbd>C</kbd><span>Stairs</span></div><div><kbd>V</kbd><span>Cone</span></div><div><kbd>Tab</kbd><span>Inventory</span></div><div><kbd>G</kbd><span>Edit</span></div><div><kbd>B</kbd><span>Emote</span></div><div><kbd>M</kbd><span>Map</span></div></div>
   <p class="pm-note">RMB in build mode = material · rebind in Settings</p></div>
   <div class="pm-bottom"><button id="pm-lobby" class="danger">Return to Lobby</button></div></div></div>
-<div id="victory" class="overlay"><div class="vbanner"><span class="v1">#1</span><span class="vtxt">Victory Royale!</span></div>
+<div id="victory" class="overlay"><div class="vbanner"><span class="v1">#1</span><span class="vtxt">Victory Royale!</span></div><div class="rb-sum"></div>
   <div class="bottombar"><span class="vk">Eliminations: <b id="v-kills">0</b></span><button><kbd>M</kbd> View Match Stats</button><button>Report Player</button><button id="btn-lobby">Return To Lobby</button></div></div>
 <div id="death" class="overlay"><div class="dcard"><div class="dplace" id="d-place">#2</div><div class="dtitle">YOU PLACED</div><div class="dby" id="d-by"></div>
-  <div class="dstats"><div><b id="d-kills">0</b><span>Eliminations</span></div><div><b id="d-dmg">0</b><span>Damage dealt</span></div><div><b id="d-built">0</b><span>Structures built</span></div></div></div>
+  <div class="dstats"><div><b id="d-kills">0</b><span>Eliminations</span></div><div><b id="d-dmg">0</b><span>Damage dealt</span></div><div><b id="d-built">0</b><span>Structures built</span></div></div><div class="rb-sum"></div></div>
   <div class="bottombar"><button id="btn-spec">Spectate</button><button>Report Player</button><button id="btn-lobby2">Return To Lobby</button></div></div>
 `;

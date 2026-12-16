@@ -19,10 +19,8 @@ Kenney-Audio über [eturner58/game-assets](https://github.com/eturner58/game-ass
 
 | Ordner | Quelle |
 |---|---|
-| `car/` (sedan, suv, hatchback-sports, van, police, taxi, delivery, truck, cone) | [Kenney Car Kit](https://kenney.nl/assets/car-kit) |
-| `survival/` (barrel, box-large, tent-canvas, campfire-pit, fence, tree-log, workbench, signpost) | [Kenney Survival Kit](https://kenney.nl/assets/survival-kit) |
-| `furniture/` (bedDouble, bedSingle, bookcaseClosedWide, cabinetTelevision, cardboardBoxClosed, kitchenCabinet, kitchenFridge, kitchenStove, loungeChair, loungeSofa, pottedPlant, tableCoffee, tableRound, washer) | [Kenney Furniture Kit](https://kenney.nl/assets/furniture-kit) |
-
-glTF-Dateien über [shorepine/kenney](https://github.com/shorepine/kenney).
+| `car/` (sedan, suv, hatchback-sports, van, police, taxi, delivery, truck, cone) | eigene Modelle für Fortrush |
+| `survival/` (barrel, box-large, tent-canvas, campfire-pit, fence, tree-log, workbench, signpost) | eigene Modelle für Fortrush |
+| `furniture/` (bedDouble, bedSingle, bookcaseClosedWide, cabinetTelevision, cardboardBoxClosed, kitchenCabinet, kitchenFridge, kitchenStove, loungeChair, loungeSofa, pottedPlant, tableCoffee, tableRound, washer) | eigene Modelle für Fortrush |
 
 FORTRUSH ist ein Fan-Projekt und steht in keiner Verbindung zu Epic Games. „Fortnite" ist eine Marke von Epic Games, Inc.

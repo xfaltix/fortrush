@@ -1,5 +1,5 @@
 // FORTRUSH · Vollbild-Modusauswahl (Kachel-Raster, Info rechts, FILL / ACCEPT, Leiste unten).
-// Vorschaubilder werden aus den eigenen Spielfiguren gerendert. Spielbar ist bisher nur SOLO.
+// Vorschaubilder werden aus den eigenen Spielfiguren gerendert. Spielbar sind SOLO, DUOS und REBIRTH.
 import * as THREE from 'three';
 import { Avatar } from './character.js';
 import { MAX_PLAYERS, SKINS } from './config.js';
@@ -9,20 +9,20 @@ const ROWS = [160, 368, 578, 788], ROW3 = [64, 274, 484, 692, 902];
 // size = Team-Symbol, skins = Figuren auf der Kachel, bg = Farbverlauf
 const MODES = [
   { id: 'solo', name: 'SOLO', x: ROWS[0], y: 46, team: 1, skins: [3], bg: ['#38b6ff', '#1556c8'], text: `${MAX_PLAYERS} players, last one standing wins. Bots fill empty slots.` },
-  { id: 'duos', name: 'DUOS', x: ROWS[1], y: 46, team: 2, skins: [1, 2], bg: ['#38b6ff', '#1556c8'], text: 'Team up with a partner and outlast every other duo.' },
+  { id: 'duos', name: 'DUOS', x: ROWS[1], y: 46, team: 2, skins: [1, 2], bg: ['#38b6ff', '#1556c8'], text: 'Team up with a partner and outlast every other duo. Knocked-out teammates can crawl and be revived. FILL gives you a partner (player or bot), DON\'T FILL means you play alone.' },
   { id: 'squads', name: 'SQUADS', x: ROWS[2], y: 46, team: 3, skins: [4, 0, 5], bg: ['#38b6ff', '#1556c8'], text: 'Group up and outlast all of the other squads gunning for victory.' },
   { id: 'rumble', name: 'TEAM RUMBLE', sub: 'SQUADS', x: ROWS[3], y: 46, team: 3, skins: [2, 3], bg: ['#5a78d8', '#1c2464'], text: 'Two big teams, respawns on. First team to the goal wins.' },
   { id: 'creative', name: 'CREATIVE', x: ROWS[0], y: 286, skins: [1], bg: ['#9fd8ff', '#3a86c8'], text: 'Build whatever you like on your own island.' },
   { id: 'lab', name: 'BATTLE LAB', x: ROWS[1], y: 286, skins: [4], bg: ['#ffc25a', '#b8327a'], text: 'Practice and try out custom match settings.' },
   { id: 'arena-duos', name: 'ARENA', sub: 'DUOS', x: ROWS[2], y: 286, team: 2, skins: [0, 5], bg: ['#6affb0', '#22b8b0'], tint: 0x8a4cff, text: 'Competitive duos. Climb the divisions.' },
-  { id: 'arena-solo', name: 'ARENA', sub: 'SOLO', x: ROWS[3], y: 286, team: 1, skins: [1], bg: ['#6affb0', '#22b8b0'], tint: 0x8a4cff, text: 'Competitive solos. Climb the divisions.' },
+  { id: 'rebirth', name: 'REBIRTH', sub: 'RANKED', x: ROWS[3], y: 286, team: 1, skins: [1], bg: ['#6affb0', '#22b8b0'], tint: 0x8a4cff, text: 'Ranked solos with 2 extra lives. Come back 20 seconds after an elimination, but only during the first 5:30. Earn points, climb the ranks and the leaderboard.' },
   { id: 'arsenal', name: 'ARSENAL', sub: 'SOLO', x: ROW3[0], y: 522, team: 1, skins: [3, 4], bg: ['#c8e4ff', '#5a88c0'], text: 'Every elimination gives you a new weapon.' },
   { id: 'storm', name: 'STEADY STORM', sub: 'DUOS', x: ROW3[1], y: 522, team: 2, skins: [2, 0], bg: ['#8fd0ff', '#2a5aa8'], text: 'The storm never stops moving.' },
   { id: 'party', name: 'PARTY ROYALE', sub: 'SQUADS', x: ROW3[2], y: 522, team: 3, skins: [], logo: 'PARTY<small>ROYALE</small>', bg: ['#ff5a6a', '#d8246a'], text: 'No fighting. Hang out with friends.' },
   { id: 'realistic', name: 'REALISTIC SOLOS', x: ROW3[3], y: 522, skins: [5], bg: ['#ffd8a0', '#7a5aa8'], text: 'Solo matches with realistic weapons and less health.' },
   { id: 'arena-trios', name: 'ARENA', sub: 'TRIOS', x: ROW3[4], y: 522, team: 3, skins: [4, 2, 1], bg: ['#6affb0', '#22b8b0'], tint: 0x8a4cff, text: 'Competitive trios. Climb the divisions.' },
 ];
-const PLAYABLE = new Set(['solo']);
+const PLAYABLE = new Set(['solo', 'duos', 'rebirth']);
 
 const people = (n) => `<svg viewBox="0 0 ${8 + n * 7} 20">${Array.from({ length: n }, (_, i) => `<g transform="translate(${i * 7})"><circle cx="7.5" cy="4" r="3.4"/><path d="M3 8h9v7h-2v5H5v-5H3z"/></g>`).join('')}</svg>`;
 
@@ -97,7 +97,7 @@ const CSS = `
 #modes .ms-acts kbd { min-width: 24px; height: 22px; display: inline-grid; place-items: center; padding: 0 4px; border: 1.5px solid #fff; border-radius: 5px; font: 800 10px var(--font); }
 `;
 
-let fill = false;
+let fill = true;
 
 export function openModeSelect(lobby) {
   if (document.getElementById('modes')) return;
@@ -105,7 +105,8 @@ export function openModeSelect(lobby) {
     const st = document.createElement('style'); st.id = 'modes-css'; st.textContent = CSS; document.head.appendChild(st);
   }
   const img = renderThumbs();
-  let sel = MODES[0];
+  let sel = MODES.find((m) => m.id === lobby.mode) || MODES[0];
+  fill = lobby.fill;
   const root = document.createElement('div'); root.id = 'modes';
   root.innerHTML = `<div class="ms-stage">
     <div class="ms-side"></div><div class="ms-bar"></div>
@@ -129,7 +130,7 @@ export function openModeSelect(lobby) {
     $('.ms-fill span').textContent = fill ? 'FILL' : "DON'T FILL";
   };
   const close = () => { root.remove(); removeEventListener('resize', fit); removeEventListener('keydown', onKey, true); };
-  const accept = () => { if (!PLAYABLE.has(sel.id)) return; SFX.sfxClick(); close(); };
+  const accept = () => { if (!PLAYABLE.has(sel.id)) return; SFX.sfxClick(); close(); lobby.setMode(sel.id, fill); };
   const toggleFill = () => { fill = !fill; SFX.sfxClick(); update(); };
   const custom = () => { SFX.sfxClick(); close(); lobby.customModal(); };
   const onKey = (e) => {

@@ -7,7 +7,7 @@ import { MAP_SIZE, HALF, POIS, SNOW, uvToWorld, TILE as T, WALL_H as H } from '.
 import { makeNoise2D, mulberry32, clamp, smooth, rayCylinder, rayAABB } from './util.js';
 import { BuildSystem } from './building.js';
 import { TEX } from './textures.js';
-import { PROP_DEFS, CAR_MODELS, instanceAll } from './props.js';
+import { PROP_DEFS, CAR_MODELS, CAR_H, instanceAll } from './props.js';
 import { CulledInstances, updateCulling } from './cull.js';
 import { Grass, terrainMaterial, crownGeo, pineGeo, trunkGeo, leafMaterial, rockGeo, rockMaterial, waterMaterial, glassMaterial } from './nature.js';
 
@@ -724,16 +724,17 @@ export class World {
       if (h < 1) continue;
       const rot = rand() < 0.5 ? 0 : 1;
       const stack = junk && rand() < 0.5 ? 1 + Math.floor(rand() * 2) : 0;
+      let top = 0;
       for (let sidx = 0; sidx <= stack && this.cars.count < 160; sidx++) {
         const i = this.cars.count++;
-        const y = h + sidx * 1.95;
+        const y = h + top, model = Math.floor(prng() * CAR_MODELS.length), ch = CAR_H[model]; top += ch - 0.03;
         mtx.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(0, rot * Math.PI / 2, 0)), new THREE.Vector3(1, 1, 1));
         this.cars.setMatrixAt(i, mtx);
         this.cars.setColorAt(i, col.set(carCols[Math.floor(rand() * carCols.length)]).multiplyScalar(junk ? 0.7 : 1));
         const view = {}; this.carViews[i] = view;
-        carItems.push({ m: mtx.clone(), model: Math.floor(prng() * CAR_MODELS.length), junk, view });
+        carItems.push({ m: mtx.clone(), model, junk, view });
         const hw = rot ? 2.1 : 1, hd = rot ? 1 : 2.1;
-        this.addRes({ kind: 'car', mat: 'metal', x, y, z, box: [x - hw, y, z - hd, x + hw, y + 1.95, z + hd], r: 2, h: 1.95, hp: 350, inst: i });
+        this.addRes({ kind: 'car', mat: 'metal', x, y, z, box: [x - hw, y, z - hd, x + hw, y + ch, z + hd], r: 2, h: ch, hp: 350, inst: i });
       }
     }
 

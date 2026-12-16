@@ -219,7 +219,7 @@ export class Sprites {
     if (!damage || !l.alive) return;
     const from = p.clone().setY(p.y + 0.3), dir = new THREE.Vector3();
     for (const e of m.ents.values()) {
-      if (e === l || !e.alive || e.phase !== 'ground') continue;
+      if (e === l || !e.alive || e.phase !== 'ground' || m.sameTeam(e, l)) continue;
       dir.set(e.pos.x, e.pos.y + 1, e.pos.z).sub(from);
       const d = dir.length();
       if (d > FIRE_RADIUS) continue;
@@ -236,7 +236,7 @@ export class Sprites {
   updatePowers(dt) {
     const m = this.m, l = m.local, s = this.mine;
     this.cd = Math.max(0, this.cd - dt);
-    if (!s || !l.alive || l.phase !== 'ground' || m.over) { this.berries = null; return; }
+    if (!s || !l.alive || l.downed || l.phase !== 'ground' || m.over) { this.berries = null; return; }
     const hand = s.pos.clone(); hand.y += 0.9;
     if (s.kind === 'strawberry') {
       if (!this.berries && this.cd <= 0 && l.hp < 35) this.berries = { left: BERRY_COUNT, t: 0 };
@@ -253,7 +253,7 @@ export class Sprites {
       let best = null, bd = FIRE_RANGE;
       const dir = new THREE.Vector3();
       for (const e of m.ents.values()) {
-        if (e === l || !e.alive || e.phase !== 'ground') continue;
+        if (e === l || !e.alive || e.phase !== 'ground' || m.sameTeam(e, l)) continue;
         const d = e.pos.distanceTo(l.pos);
         if (d >= bd) continue;
         dir.set(e.pos.x, e.pos.y + 1, e.pos.z).sub(hand);

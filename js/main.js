@@ -196,7 +196,7 @@ app.startMatch = (d) => {
   // the lobby P2P room stays open; match traffic is filtered by roster
   const online = !!(net.online && net.room && d.roster.length > 1);
   app.world.reset();
-  app.match = new Match(app, { seed: d.seed, t0: d.t0, selfId: net.selfId, hostId: d.host, roster: d.roster, maxPlayers: MAX_PLAYERS, online });
+  app.match = new Match(app, { seed: d.seed, t0: d.t0, selfId: net.selfId, hostId: d.host, roster: d.roster, maxPlayers: MAX_PLAYERS, online, mode: d.mode || 'solo', matchId: d.matchId || (d.seed >>> 0).toString(36) + Math.floor(d.t0 / 1000).toString(36) });
   app.lobby.profile.matches++;
   app.lobby.save();
   input.enabled = true;
@@ -208,9 +208,10 @@ app.returnToLobby = () => {
   const m = app.match;
   if (m) {
     const p = app.lobby.profile;
+    if (m.rebirth) m.settleRebirth(m.result?.place || m.aliveCount()); // vorzeitig verlassen zählt als ausgeschieden
     p.kills += m.stats.kills;
     if (m.result?.victory) p.wins++;
-    const place = m.result?.place || m.aliveCount();
+    const place = m.duo ? (m.result?.place || m.aliveTeams().size) * 2 : m.result?.place || m.aliveCount(); // Duo: 20 Teams
     app.lobby.addXp(10 + m.stats.kills * 15 + Math.max(0, MAX_PLAYERS - place) * 2 + (m.result?.victory ? 50 : 0));
     m.dispose();
   }

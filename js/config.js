@@ -1,6 +1,8 @@
 // Global game configuration
 export const GAME_NAME = 'FORTRUSH';
 export const APP_ID = 'fortrush-br-threejs-v1';
+// Adresse des Ranglisten-Servers (siehe server/ANLEITUNG.md), z. B. 'https://fortrush.deinname.workers.dev'. Leer = Rangliste nur im Browser.
+export const RANKED_API = '';
 export const MAX_PLAYERS = 40;          // lobby size (humans + bots)
 export const MATCHMAKING_WAIT = 12;     // seconds to wait for humans before bot-fill
 export const MAP_SIZE = 1000;           // world units (meters), map spans -500..500
@@ -33,7 +35,7 @@ export const WEAPONS = {
   pickaxe: { name: 'Harvesting Tool', kind: 'melee', dmg: [30], bdmg: 75, rof: 2.0, range: 3.0 },
   ar: { name: 'Assault Rifle', kind: 'gun', type: 'Assault Rifle', ammo: 'medium', dmg: [37, 39, 41, 44, 46], rof: 6.5, mag: 40, reload: [1.9, 1.8, 1.7, 1.65, 1.6], spread: 0.016, aimSpread: 0.004, range: 350, auto: true, head: 1.75 },
   scar: { name: 'Striker Rifle', kind: 'gun', type: 'Assault Rifle', ammo: 'medium', dmg: [41, 42, 43, 45, 47], rof: 6.5, mag: 40, reload: [1.6, 1.55, 1.5, 1.45, 1.4], spread: 0.013, aimSpread: 0.003, range: 350, auto: true, head: 1.75 },
-  pump: { name: 'Pump Shotgun', kind: 'gun', type: 'Shotgun', ammo: 'shells', dmg: [100, 108, 115, 122, 130], rof: 1.0, mag: 8, reload: [3.2, 3.1, 2.9, 2.8, 2.6], spread: 0.06, aimSpread: 0.045, range: 55, pellets: 10, auto: false, head: 2.0 },
+  pump: { name: 'Pump Shotgun', kind: 'gun', type: 'Shotgun', ammo: 'shells', dmg: [100, 108, 115, 122, 130], rof: 0.8, mag: 8, reload: [3.2, 3.1, 2.9, 2.8, 2.6], spread: 0.06, aimSpread: 0.045, range: 55, pellets: 10, auto: false, head: 2.0 },
   tac: { name: 'Tactical Shotgun', kind: 'gun', type: 'Shotgun', ammo: 'shells', dmg: [67, 70, 74, 78, 82], rof: 1.6, mag: 8, reload: [4.6, 4.4, 4.2, 4.0, 3.8], shells: true, spread: 0.07, aimSpread: 0.052, range: 50, pellets: 10, auto: true, head: 1.75, kick: 0.6 },
   smg: { name: 'Tactical SMG', kind: 'gun', type: 'SMG', ammo: 'light', dmg: [21, 22, 24, 25, 26], rof: 13, mag: 45, reload: [1.6, 1.5, 1.45, 1.4, 1.3], spread: 0.028, aimSpread: 0.016, range: 150, auto: true, head: 1.75 },
   pistol: { name: 'Pistol', kind: 'gun', type: 'Pistol', ammo: 'light', dmg: [30, 31, 33, 34, 36], rof: 8, mag: 24, reload: [1.0, 0.95, 0.9, 0.9, 0.85], spread: 0.018, aimSpread: 0.006, range: 180, auto: false, head: 2.0 },
@@ -46,7 +48,7 @@ export const WEAPONS = {
 export const RARITY_WEIGHT = [30, 28, 20, 8, 2];
 // Weapons that can drop with rarity range [min,max]
 export const LOOT_WEAPONS = [
-  ['ar', 0, 2, 6], ['scar', 3, 4, 1.4], ['pump', 1, 2, 5], ['tac', 0, 2, 5], ['smg', 0, 2, 4], ['pistol', 0, 2, 4], ['sniper', 2, 4, 1.6], ['zapotron', 4, 4, 0.06], ['knockback', 0, 1, 2], ['ak47', 2, 4, 2.2], ['famas', 0, 4, 3],
+  ['ar', 0, 2, 6], ['scar', 3, 4, 1.4], ['pump', 0, 2, 7], ['tac', 0, 2, 3.5], ['smg', 0, 2, 4], ['pistol', 0, 2, 4], ['sniper', 2, 4, 1.6], ['zapotron', 4, 4, 0.06], ['knockback', 0, 1, 2], ['ak47', 2, 4, 2.2], ['famas', 0, 4, 3],
 ];
 
 export const CONSUMABLES = {
@@ -108,7 +110,6 @@ export const SKINS = [
   { name: 'Raven', top: 0x1a1a24, pants: 0x14141c, skin: 0x3a3a50, hair: 0x101018, helmet: 0x20202a, accent: 0x9050ff },
   { name: 'Skull', top: 0x101014, pants: 0x101014, skin: 0xeeeeee, hair: 0x101010, helmet: null, accent: 0xffffff },
   { name: 'Hopefull', top: 0x174b91, pants: 0x171a20, skin: 0xe8b99c, hair: 0x087fc9, helmet: 0x242832, accent: 0x20bde8 },
-  { name: 'Meow', top: 0x3f5590, pants: 0x1c1c22, skin: 0xf2c4a0, hair: 0x4f86e0, helmet: null, accent: 0xd9a63a },
 ];
 
 export const BOT_NAMES = [

@@ -11,6 +11,8 @@ import { input, unlock, edgeTurn } from './input.js';
 import { settings, K as KB } from './settings.js';
 import { net, send, on } from './net.js';
 import * as SFX from './audio.js';
+import { DuoMixin, DOWN } from './duo.js';
+import { RebirthMixin } from './rebirth.js';
 
 const PR = 0.4, PH = 1.8;
 const DIE_T = 0.95; // Dauer der Ausscheide-Animation
@@ -94,6 +96,8 @@ export class Match {
     this.selfId = opts.selfId;
     this.hostId = opts.hostId;
     this.online = opts.online;
+    this.duo = opts.mode === 'duos'; this.rebirth = opts.mode === 'rebirth';
+    this.reviving = null; this.nearDown = null;
     this.ents = new Map();
     this.items = new Map();
     this.chests = [];
@@ -126,6 +130,7 @@ export class Match {
     this.setupEntities();
     this.setupLoot();
     this.setupEffects();
+    if (this.rebirth) this.setupRebirth();
     this.setupNet();
     this.sprites = new Sprites(this);
     this.hud.enterMatch(this);
@@ -134,7 +139,7 @@ export class Match {
   get mt() { return (Date.now() + (this.app.timeSkew || 0) - this.t0) / 1000; }
   get isHost() { return this.hostId === this.selfId; }
   get local() { return this.ents.get(this.selfId); }
-  aliveCount() { let n = 0; for (const e of this.ents.values()) if (e.alive) n++; return n; }
+  aliveCount() { let n = 0; for (const e of this.ents.values()) if (e.alive || e.waiting) n++; return n; } // Rebirth: wer auf den Respawn wartet, ist noch dabei
 
   // ---------------- setup ----------------
   setupBus() {
@@ -162,6 +167,7 @@ export class Match {
     const roster = this.opts.roster;
     for (const p of roster) {
       const e = new Ent(p.id, p.name, p.skin, { local: p.id === this.selfId });
+      e.team = this.duo && Number.isFinite(p.team) ? p.team : NaN; e.noFill = !!p.nf;
       this.ents.set(p.id, e);
       this.root.add(e.avatar.root);
       if (e.isLocal) e.avatar.root.visible = false;
@@ -182,6 +188,7 @@ export class Match {
       this.bots.push(e);
       this.root.add(e.avatar.root);
     }
+    if (this.duo) this.setupTeams();
     for (const e of this.ents.values()) { this.busPos(0, e.pos); e.tpos.copy(e.pos); e.avatar.root.visible = false; }
   }
 
@@ -328,7 +335,8 @@ export class Match {
       e.tpos.set(d.p[0], d.p[1], d.p[2]); e.tyaw = d.y; e.pitch = d.pi;
       if (e.alive) e.phase = PHASES[d.ph] || 'ground';
       e.weapon.type = WCODES[d.w] || 'pickaxe'; e.weapon.rarity = d.r;
-      e.hp = d.hp; e.shield = d.sh; e.building = !!d.b; e.crouch = d.c === 1 || d.c === 2; e.slideNet = d.c === 2; e.mantleNet = d.c === 3; e.speed = d.s; e.emoteId = d.em ? EMOTES[d.em - 1]?.id : null; e.reloadingNet = d.rl === 1; e.useNet = d.rl === 2;
+      e.hp = d.hp; e.shield = d.sh; e.building = !!d.b; e.crouch = d.c === 1 || d.c === 2; e.slideNet = d.c === 2; e.mantleNet = d.c === 3; e.speed = d.s; e.emoteId = d.em ? EMOTES[d.em - 1]?.id : null; e.reloadingNet = d.rl === 1; e.useNet = d.rl === 2; e.rv = !!d.rv;
+      if (this.duo && e.alive && !!d.dn !== !!e.downed) { if (d.dn) this.goDown(e, null, null, false); else { e.downed = false; e.revive = null; } }
       if (e.pos.distanceTo(e.tpos) > 12 || e.pos.lengthSq() === 0) e.pos.copy(e.tpos);
     });
     on('bots', (d, peer) => {
@@ -340,7 +348,8 @@ export class Match {
         e.phase = PHASES[s[6]]; e.hp = s[7]; e.shield = s[8];
         e.weapon.type = WCODES[s[9]]; e.weapon.rarity = s[10];
         e.speed = s[12]; e.building = !!s[13]; e.emoteId = s[14] ? EMOTES[s[14] - 1]?.id : null;
-        if (!s[11] && e.alive) { e.alive = false; }
+        if (!s[11] && e.alive && !this.rebirth) { e.alive = false; }
+        if (this.duo) { e.downed = !!s[15] && e.alive; e.rv = !!s[16]; e.crouch = e.rv; if (!e.downed) e.revive = null; }
         if (e.pos.distanceTo(e.tpos) > 12) e.pos.copy(e.tpos);
       }
       for (const f of d.f || []) this.showShot(f[0], f[1], f[2], f[3], f[4], f[5], WCODES[f[6]], f[7]);
@@ -350,7 +359,11 @@ export class Match {
       if (!e || !e.alive) return;
       if (e.isLocal || (e.isBot && this.isHost)) this.takeDamage(e, d.d, d.a, d.w, d.h);
     });
-    on('kill', (d) => this.onKill(d.v, d.k, d.w, false, d.m));
+    on('kill', (d, peer) => {
+      const e = this.ents.get(d?.v);
+      if (this.rebirth && (!e || (peer !== e.id && !e.isBot) || (d.n | 0) !== e.life)) return; // nur das Opfer selbst meldet seinen Tod, und nur einmal pro Leben
+      this.onKill(d.v, d.k, d.w, false, d.m);
+    });
     on('build', (d, peer) => { this.world.builds.add({ ...d, world: false, owner: peer }, false); SFX.sfxBuild(d.mat, { x: (d.ix + 0.5) * TILE, y: d.iy * WALL_H + 1, z: (d.iz + 0.5) * TILE }); });
     on('edit', (d) => { const p = this.world.builds.setEdit(d.k, d.m); if (p && this.editing && this.editing.piece === p) this.endEdit(false); });
     on('bdmg', (d) => this.damagePiece(d.k, d.d, false));
@@ -359,9 +372,11 @@ export class Match {
     on('drop', (list) => { for (const it of list) this.spawnItem(it); });
     on('chest', (id) => { const c = this.chests.find((c) => c.id === id); if (c) this.openChest(c, true); });
     on('shot', (d) => this.showShot(d[0], d[1], d[2], d[3], d[4], d[5], WCODES[d[6]], d[7]));
+    if (this.duo) this.setupDuoNet();
+    if (this.rebirth) this.setupRebirthNet();
     net.onLeave = (peer) => {
       const e = this.ents.get(peer);
-      if (e && e.alive) { e.alive = false; e.avatar.root.visible = false; this.addFeed(`<b>${esc(e.name)}</b> left the match`); }
+      if (e && (e.alive || e.waiting)) { e.alive = e.waiting = false; e.avatar.root.visible = false; this.addFeed(`<b>${esc(e.name)}</b> left the match`); }
       this.electHost();
     };
     net.onJoin = () => {};
@@ -376,10 +391,10 @@ export class Match {
   }
   sendState() {
     const e = this.local;
-    send('st', { p: [+e.pos.x.toFixed(2), +e.pos.y.toFixed(2), +e.pos.z.toFixed(2)], y: +e.yaw.toFixed(3), pi: +e.pitch.toFixed(2), ph: PHASES.indexOf(e.phase), w: WCODES.indexOf(e.weapon.type), r: e.weapon.rarity, hp: Math.round(e.hp), sh: Math.round(e.shield), b: this.buildMode ? 1 : 0, c: e.mantle ? 3 : e.slide ? 2 : e.crouch ? 1 : 0, s: +e.speed.toFixed(1), em: this.emote ? EMOTES.findIndex((x) => x.id === this.emote) + 1 : 0, rl: this.reloading ? 1 : this.using ? 2 : 0 });
+    send('st', { p: [+e.pos.x.toFixed(2), +e.pos.y.toFixed(2), +e.pos.z.toFixed(2)], y: +e.yaw.toFixed(3), pi: +e.pitch.toFixed(2), ph: PHASES.indexOf(e.phase), w: WCODES.indexOf(e.weapon.type), r: e.weapon.rarity, hp: Math.round(e.hp), sh: Math.round(e.shield), b: this.buildMode ? 1 : 0, c: e.mantle ? 3 : e.slide ? 2 : e.crouch ? 1 : 0, s: +e.speed.toFixed(1), em: this.emote ? EMOTES.findIndex((x) => x.id === this.emote) + 1 : 0, rl: this.reloading ? 1 : this.using ? 2 : 0, dn: e.downed ? 1 : 0, rv: this.reviving ? 1 : 0 });
   }
   sendBots() {
-    const s = this.bots.map((b, i) => [i, +b.pos.x.toFixed(2), +b.pos.y.toFixed(2), +b.pos.z.toFixed(2), +b.yaw.toFixed(2), +b.pitch.toFixed(2), PHASES.indexOf(b.phase), Math.round(b.hp), Math.round(b.shield), WCODES.indexOf(b.weapon.type), b.weapon.rarity, b.alive ? 1 : 0, +b.speed.toFixed(1), b.building ? 1 : 0, b.emoteId && b.emoteUntil > this.mt ? EMOTES.findIndex((x) => x.id === b.emoteId) + 1 : 0]);
+    const s = this.bots.map((b, i) => [i, +b.pos.x.toFixed(2), +b.pos.y.toFixed(2), +b.pos.z.toFixed(2), +b.yaw.toFixed(2), +b.pitch.toFixed(2), PHASES.indexOf(b.phase), Math.round(b.hp), Math.round(b.shield), WCODES.indexOf(b.weapon.type), b.weapon.rarity, b.alive ? 1 : 0, +b.speed.toFixed(1), b.building ? 1 : 0, b.emoteId && b.emoteUntil > this.mt ? EMOTES.findIndex((x) => x.id === b.emoteId) + 1 : 0, b.downed ? 1 : 0, b.rv ? 1 : 0]);
     send('bots', { s, f: this.pendingShots.splice(0) });
   }
   showShot(ox, oy, oz, ex, ey, ez, w, quiet) {
@@ -393,12 +408,12 @@ export class Match {
 
   // ---------------- damage / kill ----------------
   dealDamage(target, dmg, attacker, w, hs) {
-    if (!target.alive) return;
+    if (!target.alive || this.sameTeam(target, attacker)) return; // kein Schaden am eigenen Team
     if (target.isLocal || (target.isBot && this.isHost)) this.takeDamage(target, dmg, attacker.id, w, hs);
     else send('hit', { t: target.id, d: dmg, a: attacker.id, w, h: hs ? 1 : 0 }, target.isBot ? this.hostId : target.id);
   }
   takeDamage(e, dmg, attackerId, w, hs, bypassShield = false) {
-    if (!e.alive) return;
+    if (!e.alive || (e.downed && this.mt - e.downAt < DOWN.safe)) return;
     let rem = dmg;
     if (!bypassShield && e.shield > 0) {
       const a = Math.min(e.shield, rem);
@@ -415,7 +430,9 @@ export class Match {
       this.knockback(e, dx / d * push, 6, dz / d * push);
     }
     if (e.hp <= 0) {
+      if (this.canGoDown(e)) { this.goDown(e, attackerId, w, true); return; }
       e.hp = 0;
+      if (e.downed && e.downBy) { attackerId = e.downBy; w = e.downW || w; } // zählt für den, der ihn zu Boden gebracht hat
       this.onKill(e.id, attackerId, w, true);
     }
   }
@@ -428,10 +445,11 @@ export class Match {
   onKill(vid, kid, w, authoritative, dist0 = 0) {
     const v = this.ents.get(vid);
     if (!v || !v.alive) return;
-    v.alive = false; v.phase = 'dead'; v.hp = 0;
+    if (v.isLocal) this.cancelRevive();
+    v.alive = false; v.phase = 'dead'; v.hp = 0; v.downed = false; v.revive = null; v.rv = false;
     const kp = kid ? this.ents.get(kid) : null;
     const dist = authoritative ? (kp && kp !== v ? Math.round(kp.pos.distanceTo(v.pos)) : 0) : Math.max(0, Math.min(9999, Math.round(+dist0 || 0)));
-    if (authoritative) send('kill', { v: vid, k: kid, w, m: dist });
+    if (authoritative) send('kill', { v: vid, k: kid, w, m: dist, n: v.life | 0 });
     this.burst(_v.copy(v.pos).setY(v.pos.y + 1), 0x7ad0ff, 18, 6, 0.9);
     if (v.avatar.root.visible && !v.isLocal && this.camera.position.distanceTo(v.pos) < 120) v.dieT = DIE_T; else v.avatar.root.visible = false;
     const k = kid ? this.ents.get(kid) : null;
@@ -448,7 +466,9 @@ export class Match {
     if (authoritative) this.dropOnDeath(v);
     if (authoritative && k && k.isBot && k !== v && Math.random() < 0.35) { k.emoteId = EMOTES[Math.floor(Math.random() * 4)].id; k.emoteUntil = this.mt + 3 + Math.random() * 2; }
     if (k && k.isLocal && v !== k) { this.stats.kills++; this.sprites.onKill(); this.hud.elimBanner(v.name); SFX.sfxElim(); trackElimination(this, v); }
-    if (v.isLocal) this.onLocalDeath(k);
+    const back = this.rebirth && this.rebirthDeath(v, k);
+    if (v.isLocal && !back) this.onLocalDeath(k);
+    else if (this.duo && v === this.local.mate && !this.local.alive && !this.over) { this.result.place = this.aliveTeams().size + 1; this.result.mateAlive = false; this.hud.showDeath(this.result); }
     this.checkEnd();
   }
   dropOnDeath(v) {
@@ -466,22 +486,26 @@ export class Match {
     this.dropItems(list.map((it, i) => ({ id: `d${v.id}_${Math.floor(this.mt)}_${i}`, ...it, ...this.scatterPos(base, i, list.length) })));
   }
   onLocalDeath(killer) {
-    const place = this.aliveCount() + 1;
+    const mateAlive = this.duo && !!this.local.mate?.alive && !this.local.mate.downed;
+    const place = mateAlive ? null : (this.duo ? this.aliveTeams().size + (this.local.mate?.alive ? 0 : 1) : this.aliveCount() + 1);
     if (this.editing) this.endEdit(false);
     this.buildMode = false;
     this.world.builds.showGhost(null);
-    this.result = { place, killer: killer && killer !== this.local ? killer.name : null, kills: this.stats.kills };
-    this.spectate = killer && killer !== this.local && killer.alive ? killer : null;
+    this.result = { place, mateAlive, killer: killer && killer !== this.local ? killer.name : null, kills: this.stats.kills };
+    this.spectate = mateAlive ? this.local.mate : killer && killer !== this.local && killer.alive ? killer : null;
     this.hud.showDeath(this.result);
+    if (this.rebirth) this.settleRebirth(place);
     unlock();
   }
   checkEnd() {
     const l = this.local;
-    if (l && l.alive && this.aliveCount() <= 1 && !this.over) {
+    const won = this.duo ? (l.alive || l.mate?.alive) && this.aliveTeams().size <= 1 : l && (l.alive || l.waiting) && this.aliveCount() <= 1;
+    if (won && !this.over) {
       this.over = true;
       this.result = { place: 1, kills: this.stats.kills, victory: true };
       SFX.sfxVictory();
       this.hud.showVictory(this.result);
+      if (this.rebirth) this.settleRebirth(1);
       unlock();
     }
   }
@@ -492,7 +516,7 @@ export class Match {
   // ---------------- emotes ----------------
   startEmote(id) {
     const l = this.local;
-    if (!l.alive || l.phase !== 'ground') return;
+    if (!l.alive || l.phase !== 'ground' || l.downed) return;
     if (this.editing) this.endEdit(false);
     this.buildMode = false; this.reloading = null; this.using = null; this.aiming = false;
     this.world.builds.showGhost(null);
@@ -504,7 +528,6 @@ export class Match {
     this.emote = null;
     this.local.avatar.stopEmote();
     SFX.stopEmoteMusic && SFX.stopEmoteMusic();
-    this.camYaw = this.local.yaw;
   }
 
   // ---------------- edit mode ----------------
@@ -609,10 +632,16 @@ export class Match {
     const wh = this.world.raycast(o, d, range);
     let best = wh ? wh.t : range, res = wh ? { ...wh } : { t: range, kind: 'none' };
     for (const e of this.ents.values()) {
-      if (e === shooter || !e.alive || e.phase === 'bus') continue;
+      if (e === shooter || !e.alive || e.phase === 'bus' || this.sameTeam(e, shooter)) continue;
       const p = e.pos;
       const dx = p.x - o.x, dz = p.z - o.z;
       if (dx * dx + dz * dz > (best + 3) * (best + 3)) continue;
+      if (e.downed) { // krabbelt: flach, Kopf vorne
+        const hx = p.x - Math.sin(e.yaw) * 0.5, hz = p.z - Math.cos(e.yaw) * 0.5;
+        const h = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, hx, p.y + 0.82, hz, 0.24), c = rayCylinder(o.x, o.y, o.z, d.x, d.y, d.z, p.x, p.z, p.y, p.y + 0.85, 0.5, best);
+        if (h >= 0 && h < best) { best = h; res = { t: h, kind: 'ent', ent: e, head: true }; } else if (c >= 0 && c < best) { best = c; res = { t: c, kind: 'ent', ent: e, head: false }; }
+        continue;
+      }
       const crouchOff = e.crouch ? 0.3 : 0;
       const th = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, p.x, p.y + 1.72 - crouchOff, p.z, 0.24);
       if (th >= 0 && th < best) { best = th; res = { t: th, kind: 'ent', ent: e, head: true }; continue; }
@@ -725,7 +754,8 @@ export class Match {
     if (e.phase !== 'ground') { e.slide = null; e.mantle = null; return; }
     if (e.mantle) { this.updateMantle(e, dt); return; }
     let speed = e.crouch ? 4.2 : 7.2;
-    if (e.isBot) speed = 6.6;
+    if (e.isBot) speed = e.ai.lead && !e.ai.lead.isBot && e.pos.distanceTo(e.ai.lead.pos) > 18 ? 7.8 : 6.6;
+    if (e.downed) speed = DOWN.crawl;
     if (e.isLocal && this.aiming) speed *= 0.75;
     if (e.isLocal && this.using) speed *= 0.4;
     if (e.isLocal && this.sprites.boosted) speed *= 1.35;
@@ -1074,7 +1104,7 @@ export class Match {
     const sy = Math.sin(this.camYaw), cy = Math.cos(this.camYaw);
     let wx = -sy * fwd + cy * str, wz = -cy * fwd - sy * str;
     const wl = Math.hypot(wx, wz); if (wl > 1) { wx /= wl; wz /= wl; }
-    if (this.mapOpen || this.paused || this.invOpen) { wx = wz = 0; }
+    if (this.mapOpen || this.paused || this.invOpen || this.reviving || (l.downed && l.revive)) { wx = wz = 0; }
 
     if (l.phase === 'bus') {
       this.busPos(mt, l.pos);
@@ -1086,17 +1116,21 @@ export class Match {
     if (l.mantleCd > 0) l.mantleCd -= dt;
     if (this.slideCd > 0) this.slideCd -= dt;
     if (l.phase !== 'ground') l.slide = null;
-    if (P.has(KB.crouch) && !this.paused && !this.invOpen && l.phase === 'ground' && l.onGround && !l.slide && !l.mantle && !(this.slideCd > 0) && Math.hypot(l.vel.x, l.vel.z) > 5.6 && fwd > 0) this.startSlide(l);
+    if (P.has(KB.crouch) && !l.downed && !this.reviving && !this.paused && !this.invOpen && l.phase === 'ground' && l.onGround && !l.slide && !l.mantle && !(this.slideCd > 0) && Math.hypot(l.vel.x, l.vel.z) > 5.6 && fwd > 0) this.startSlide(l);
     if (l.slide && (!K.has(KB.crouch) || l.slide.sp < 4.2)) { l.slide = null; this.slideCd = 0.3; }
-    l.crouch = (K.has(KB.crouch) || !!l.slide) && l.phase === 'ground';
-    this.moveEnt(l, wx, wz, K.has(KB.jump) && !this.paused && !this.invOpen, dt);
+    l.crouch = (K.has(KB.crouch) || !!l.slide || !!this.reviving) && l.phase === 'ground' && !l.downed;
+    this.moveEnt(l, wx, wz, K.has(KB.jump) && !this.paused && !this.invOpen && !l.downed && !this.reviving, dt);
     // mantle: grab ledges when jumping/falling into them while moving forward
-    if (l.phase === 'ground' && !l.onGround && !l.mantle && fwd > 0 && !this.paused && !this.invOpen && l.vel.y < 7 && !(l.mantleCd > 0)) this.tryMantle(l, -sy, -cy);
+    if (l.phase === 'ground' && !l.downed && !l.onGround && !l.mantle && fwd > 0 && !this.paused && !this.invOpen && l.vel.y < 7 && !(l.mantleCd > 0)) this.tryMantle(l, -sy, -cy);
     if (l.phase !== 'ground') { SFX.setWind(clamp(l.speed / 30 + (l.phase === 'sky' ? 0.6 : 0.3), 0, 1)); return; }
     SFX.setWind(0);
     // footsteps
     if (l.onGround && l.speed > 2 && !l.slide && !l.mantle) { this.stepT -= dt * l.speed / 7; if (this.stepT <= 0) { this.stepT = 0.36; SFX.sfxStep(this.surfaceOf(l), null, l.crouch ? 0.5 : 1); } }
 
+    this.localStorm(dt);
+    if (!l.alive) return;
+    if (l.downed) { if (this.invOpen) this.hud.invUI.close(); this.prompt = null; this.aiming = false; this.buildMode = false; l.weapon.type = 'pickaxe'; return; }
+    if (this.duo && this.updateRevive(dt)) return;
     if (this.paused || this.mapOpen || this.invOpen) { this.aiming = false; B0.showGhost(null); this.tickActions(dt); this.fireCd -= dt; this.syncHeld(); if (this.wheel) { this.wheel = null; this.hud.emoteWheel(false); } return; }
     const keysSlots = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
     // emote wheel: hold the emote key, flick the mouse toward an emote and release (or tap + click / 1-6)
@@ -1254,16 +1288,21 @@ export class Match {
       }
     }
 
-    // storm damage
+    if (this.nearDown) this.prompt = { kind: 'revive', e: this.nearDown };
+
+    // equipped weapon for avatar/net
+    this.syncHeld();
+  }
+
+  // Sturm wirkt immer, auch beim Bauen, am Boden oder mit offenem Inventar
+  localStorm(dt) {
+    const l = this.local;
     this.stormTick -= dt;
     const st = this.storm.state;
     if (this.storm.outside(l.pos.x, l.pos.z)) {
       SFX.setStorm(1);
       if (this.stormTick <= 0) { this.stormTick = 1; this.takeDamage(l, st.dmg, null, 'storm', false, true); this.hud.damageNumber(_v.copy(l.pos).setY(l.pos.y + 2), st.dmg, false, false, true); }
     } else SFX.setStorm(0);
-
-    // equipped weapon for avatar/net
-    this.syncHeld();
   }
 
   swingPickaxe(e) {
@@ -1321,10 +1360,12 @@ export class Match {
       const ai = b.ai;
       if (b.phase === 'bus') {
         this.busPos(mt, b.pos);
+        if (ai.lead && !ai.lead.isBot && ai.jumpAt > 1e8 && ai.lead.phase !== 'bus') ai.jumpAt = mt + 0.5; // springt mit dem Partner ab
         if ((mt > ai.jumpAt && this.overIsland(b.pos)) || mt > this.busDur - 1) this.jumpFromBus(b);
         continue;
       }
       if (b.phase === 'sky' || b.phase === 'glide') {
+        if (ai.lead && !ai.lead.isBot && ai.lead.alive && ai.lead.phase !== 'bus') ai.land = { x: ai.lead.pos.x + 2.5, z: ai.lead.pos.z + 2.5 };
         const dx = ai.land.x - b.pos.x, dz = ai.land.z - b.pos.z, d = Math.hypot(dx, dz);
         b.yaw = Math.atan2(-dx, -dz);
         b.dive = d < 120 ? 1 : 0.4;
@@ -1332,6 +1373,7 @@ export class Match {
         if (b.phase === 'ground') ai.goal = null;
         continue;
       }
+      if (this.duo && this.botDuo(b, dt, mt)) continue;
       this.botGround(b, dt, mt);
     }
   }
@@ -1348,11 +1390,12 @@ export class Match {
       const range = b.weapon.type === 'pickaxe' ? 12 : 75;
       let best = null, bd = range;
       for (const e of this.ents.values()) {
-        if (e === b || !e.alive || e.phase !== 'ground') continue;
-        const d = e.pos.distanceTo(b.pos);
+        if (e === b || !e.alive || e.phase !== 'ground' || this.sameTeam(e, b)) continue;
+        const d = e.pos.distanceTo(b.pos) + (e.downed ? 55 : 0); // wer schon liegt, ist selten das erste Ziel
         if (d < bd) { bd = d; best = e; }
       }
-      if (ai.hurtBy && ai.hurtBy.alive && ai.hurtBy.pos.distanceTo(b.pos) < 110 && mt - ai.lastHurt < 6) best = ai.hurtBy;
+      if (ai.hurtBy && ai.hurtBy.alive && ai.hurtBy.pos.distanceTo(b.pos) < 110 && mt - ai.lastHurt < 6 && !this.sameTeam(ai.hurtBy, b) && !(ai.hurtBy.downed && best)) best = ai.hurtBy;
+      if (ai.help && mt - ai.lastHurt > 1.6) best = null; // erst dem Partner helfen
       if (best) {
         _v.set(b.pos.x, b.pos.y + 1.6, b.pos.z);
         _dir.set(best.pos.x, best.pos.y + 1.2, best.pos.z).sub(_v);
@@ -1370,7 +1413,8 @@ export class Match {
         const a = Math.random() * Math.PI * 2, r = Math.random() * st.nr * 0.6;
         if (this.storm.outsideNext(ai.goal.x, ai.goal.z, 10)) ai.goal = { x: st.nx + Math.cos(a) * r, z: st.nz + Math.sin(a) * r };
       }
-      if (b.weapon.type === 'pickaxe' && !ai.target) {
+      if (this.duo && !ai.help && ai.lead && !ai.target && Math.hypot(ai.lead.pos.x - ai.goal.x, ai.lead.pos.z - ai.goal.z) > (ai.lead.isBot ? 28 : 16)) ai.goal = this.followGoal(b) || ai.goal;
+      if (b.weapon.type === 'pickaxe' && !ai.target && !ai.help) {
         let wi = null, wd = 45;
         for (const it of this.items.values()) {
           if (it.kind !== 'weapon') continue;
@@ -1379,6 +1423,7 @@ export class Match {
         }
         if (wi) ai.goal = { x: wi.x, z: wi.z, item: wi.id };
       }
+      if (ai.help && b.mate) ai.goal = { x: b.mate.pos.x, z: b.mate.pos.z };
       // heal when safe
       if (mt - ai.lastHurt > 7 && !ai.target) { if (b.hp < 100) b.hp = Math.min(100, b.hp + 8); else if (b.shield < 50 && Math.random() < 0.3) b.shield = Math.min(100, b.shield + 10); }
       // stuck check
@@ -1453,12 +1498,14 @@ export class Match {
       if (this.world.groundAt(_v.x, _v.z, b.pos.y + 3, 3) > b.pos.y + 0.8) jump = true;
     }
     this.moveEnt(b, wx, wz, jump, dt);
-    // storm
-    if (this.storm.outside(b.pos.x, b.pos.z)) {
-      ai.stormT = (ai.stormT || 0) - dt;
-      if (ai.stormT <= 0) { ai.stormT = 1; this.takeDamage(b, this.storm.state.dmg, null, 'storm', false, true); }
-      if (!T) { ai.goal = { x: this.storm.state.x, z: this.storm.state.z }; }
-    }
+    if (this.botStorm(b, dt) && !T) ai.goal = { x: this.storm.state.x, z: this.storm.state.z };
+  }
+  botStorm(b, dt) {
+    if (!b.alive || !this.storm.outside(b.pos.x, b.pos.z)) return false;
+    const ai = b.ai;
+    ai.stormT = (ai.stormT || 0) - dt;
+    if (ai.stormT <= 0) { ai.stormT = 1; this.takeDamage(b, this.storm.state.dmg, null, 'storm', false, true); }
+    return true;
   }
 
   botShoot(b, T, d, quiet = false) {
@@ -1466,7 +1513,7 @@ export class Match {
     ai.mag--;
     if (ai.mag <= 0) { ai.reload = W.reload[b.weapon.rarity]; ai.mag = W.mag; }
     const o = new THREE.Vector3(b.pos.x, b.pos.y + 1.55, b.pos.z);
-    const tgt = new THREE.Vector3(T.pos.x, T.pos.y + (Math.random() < 0.05 * ai.skill ? 1.72 : 1.1), T.pos.z);
+    const tgt = new THREE.Vector3(T.pos.x, T.pos.y + (T.downed ? 0.5 : Math.random() < 0.05 * ai.skill ? 1.72 : 1.1), T.pos.z);
     const dir = tgt.sub(o).normalize();
     const err = (0.045 + (1 - ai.skill) * 0.085) * (1 + d / 60) * (T.speed > 3 ? 1.4 : 1);
     dir.x += (Math.random() - 0.5) * err * 2; dir.y += (Math.random() - 0.5) * err * 2; dir.z += (Math.random() - 0.5) * err * 2;
@@ -1478,6 +1525,7 @@ export class Match {
   }
 
   botGoal(b) {
+    const f = this.followGoal(b); if (f) return f;
     const st = this.storm.state;
     const cx = st.shown ? st.nx : b.pos.x, cz = st.shown ? st.nz : b.pos.z;
     const r = st.shown ? st.nr * 0.8 : 60;
@@ -1545,7 +1593,7 @@ export class Match {
       }
       a.setWeapon(e.weapon.type, e.weapon.rarity);
       if (!e.isLocal && (e.emoteId || null) !== (a.netEmote || null)) { a.netEmote = e.emoteId || null; if (e.emoteId) a.playEmote(e.emoteId); else a.stopEmote(); }
-      a.update(dt, { speed: e.speed, air: e.isLocal || (e.isBot && this.isHost) ? !e.onGround && e.phase === 'ground' : e.phase === 'ground' && e.tpos && e.tpos.y - this.world.groundAt(e.tpos.x, e.tpos.z, e.tpos.y + 0.5, 0.6) > 0.6, phase: e.phase, pitch: e.pitch, crouch: e.crouch, slide: !!(e.slide || e.slideNet), mantle: !!(e.mantle || e.mantleNet), building: e.isLocal ? this.buildMode || !!this.editing : e.building, dive: e.dive, reload: e.isLocal ? !!this.reloading : !!e.reloadingNet, use: e.isLocal ? !!this.using : !!e.useNet, aim: e.isLocal && this.aiming });
+      a.update(dt, { speed: e.speed, air: e.isLocal || (e.isBot && this.isHost) ? !e.onGround && e.phase === 'ground' : e.phase === 'ground' && e.tpos && e.tpos.y - this.world.groundAt(e.tpos.x, e.tpos.z, e.tpos.y + 0.5, 0.6) > 0.6, phase: e.phase, pitch: e.pitch, crouch: e.crouch, slide: !!(e.slide || e.slideNet), mantle: !!(e.mantle || e.mantleNet), building: e.isLocal ? this.buildMode || !!this.editing : e.building, dive: e.dive, reload: e.isLocal ? !!this.reloading : !!e.reloadingNet, use: e.isLocal ? !!this.using : !!e.useNet, aim: e.isLocal && this.aiming, downed: !!e.downed, revive: e.isLocal ? !!this.reviving : !!e.rv });
     }
   }
 
@@ -1594,6 +1642,7 @@ export class Match {
     const l = this.local;
     let target = l;
     if (!l.alive || this.over) {
+      if (!l.alive && this.duo && l.mate?.alive) this.spectate = l.mate;
       if (this.spectate && this.spectate.alive) target = this.spectate;
       else if (!l.alive) { const alive = [...this.ents.values()].filter((e) => e.alive && e.phase !== 'bus'); this.spectate = alive.length ? alive[Math.floor(Math.random() * alive.length)] : null; if (this.spectate) target = this.spectate; }
       this.camYaw += dt * 0.15;
@@ -1608,6 +1657,7 @@ export class Match {
     if (target.phase === 'glide') { dist = 7.5; side = 0; up = 2.4; fov = bf + 2; }
     if (target === this.local && this.emote) { dist = 4.4; side = 0; up = 1.3; }
     if (target.crouch) up -= 0.35;
+    if (target.downed) { up = 1.05; side = 0.4; dist = 3.5; }
     if (target.slide || target.slideNet) { up -= 0.2; if (!this.aiming) fov += 6; }
     if (scope) { dist = 0.1; side = 0; up = 1.62; }
     cam.fov = lerp(cam.fov, fov, 1 - Math.exp(-14 * dt));
@@ -1647,6 +1697,8 @@ export class Match {
     this.updateLocal(dt);
     trackLocation(this);
     if (this.isHost) this.updateBots(dt);
+    this.tickDown(dt);
+    if (this.rebirth) this.tickRebirth();
     this.updateRemote(dt);
     this.updateCamera(dt);
     this.camera.getWorldDirection(_dir); SFX.setListener && SFX.setListener(this.camera.position, _dir);
@@ -1664,7 +1716,7 @@ export class Match {
 
   dispose() {
     net.filter = null;
-    for (const a of ['st', 'bots', 'hit', 'kill', 'build', 'edit', 'bdmg', 'res', 'take', 'drop', 'chest', 'shot']) on(a, null);
+    for (const a of ['st', 'bots', 'hit', 'kill', 'build', 'edit', 'bdmg', 'res', 'take', 'drop', 'chest', 'shot', 'down', 'up', 'rev', 'rb']) on(a, null);
     net.onLeave = net.onJoin = null;
     this.scene.remove(this.root);
     this.storm.dispose();
@@ -1677,9 +1729,11 @@ export class Match {
   // debugging text for automated testing
   toText() {
     const l = this.local;
-    return JSON.stringify({ mt: +this.mt.toFixed(1), phase: l.phase, pos: [l.pos.x.toFixed(1), l.pos.y.toFixed(1), l.pos.z.toFixed(1)], hp: l.hp, shield: l.shield, build: this.buildMode, edit: this.editing ? { key: this.editing.piece.key, sel: this.editing.sel, hover: this.editing.hover } : this.editTarget ? { target: this.editTarget.key } : null, alive: this.aliveCount(), slots: this.inv.slots.map((s) => s && s.type), mats: this.inv.mats, storm: { r: this.storm.state.r.toFixed(0), status: this.storm.state.status } });
+    return JSON.stringify({ mt: +this.mt.toFixed(1), phase: l.phase, pos: [l.pos.x.toFixed(1), l.pos.y.toFixed(1), l.pos.z.toFixed(1)], hp: l.hp, shield: l.shield, build: this.buildMode, edit: this.editing ? { key: this.editing.piece.key, sel: this.editing.sel, hover: this.editing.hover } : this.editTarget ? { target: this.editTarget.key } : null, alive: this.aliveCount(), downed: !!l.downed, lives: l.lives, waiting: !!l.waiting, mate: l.mate ? { name: l.mate.name, alive: l.mate.alive, downed: !!l.mate.downed, hp: Math.round(l.mate.hp) } : null, slots: this.inv.slots.map((s) => s && s.type), mats: this.inv.mats, storm: { r: this.storm.state.r.toFixed(0), status: this.storm.state.status } });
   }
 }
+
+Object.assign(Match.prototype, DuoMixin, RebirthMixin, { escName: (s) => esc(s) });
 
 export function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 export { WCODES, TILE, WALL_H, MAT_HP };

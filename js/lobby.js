@@ -7,6 +7,9 @@ import { ICON } from './icons.js';
 import * as ACC from './account.js';
 import * as SFX from './audio.js';
 import { esc } from './game.js';
+import { pairTeams } from './duo.js';
+import { RANKED, renderBoard } from './ranked.js';
+const MODE_NAMES = { solo: 'SOLO', duos: 'DUOS', rebirth: 'REBIRTH' }, okMode = (m) => (Object.hasOwn(MODE_NAMES, m) ? m : 'solo');
 import { CHALLENGES, CHALLENGE_XP, progress } from './challenges.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -29,6 +32,7 @@ export class Lobby {
     this.el = $('#lobby');
     this.profile = { name: 'Player' + Math.floor(1000 + Math.random() * 9000), skin: 0, level: 1, xp: 0, wins: 0, matches: 0, kills: 0 };
     this.code = '';
+    this.mode = 'solo'; this.modeT = 0; this.fill = true; this.partner = ''; // partner = Name des Wunschpartners (eingeladener Freund)
     this.queued = false;
     this.peers = new Map();
     this.xmas = isChristmas();
@@ -236,10 +240,11 @@ export class Lobby {
       </div>
       <div class="lb-name" id="lb-name"><div class="nm"><span class="sq"></span>${ICON.crown}<b id="lb-pname"></b><span class="spk">${ICON.speaker}</span></div><div class="ready" id="lb-ready">Not Ready</div></div>
       <div class="plus-slot">+</div><div class="plus-slot">+</div><div class="plus-slot">+</div>
+      <div class="lb-mate" id="lb-mate"><b></b><small></small></div>
       <button class="friends-btn">Win More With Friends</button>
       <div class="lb-mode">
         <div class="newmode">New Mode Available!</div>
-        <div class="gm"><small>GAME MODE</small><b>SOLO</b><button class="chg" id="lb-chg">Change Mode</button></div>
+        <div class="gm"><small>GAME MODE</small><b id="lb-modename">SOLO</b><button class="chg" id="lb-chg">Change Mode</button></div>
         <button class="play" id="lb-play">PLAY</button>
         <div class="mm" id="lb-mm"></div>
       </div>
@@ -275,13 +280,14 @@ export class Lobby {
     this.el.classList.toggle('subpage', t !== 'LOBBY');
     this.el.classList.toggle('locker', t === 'LOCKER');
     this.cam.clearViewOffset();
+    if (t === 'LEADERBOARDS') { p.innerHTML = '<div class="pin"><h2>REBIRTH LEADERBOARD</h2><div class="rk-page"></div></div>'; p.classList.add('on'); renderBoard($('.rk-page', p)); return; }
     if (t === 'LOBBY') { p.classList.remove('on'); return; }
     if (t === 'LOCKER') { this.locker(p); return; }
     let h = '';
     const pr = this.profile;
     if (t === 'LOCKER' || t === 'ITEM SHOP') {
       h = `<h2>${t === 'LOCKER' ? 'LOCKER' : 'ITEM SHOP'}</h2><p class="sub">${t === 'LOCKER' ? 'Select an outfit' : 'Featured items — all free in this build'}</p><div class="cards">${SKINS.map((s, i) => `<div class="card r${i % 5}${i === pr.skin ? ' on' : ''}" data-skin="${i}"><div class="sw" style="--c1:#${s.top.toString(16).padStart(6, '0')};--c2:#${s.accent.toString(16).padStart(6, '0')}"></div><b>${s.name.toUpperCase()}</b><small>${t === 'ITEM SHOP' ? `${ICON.vbuck}${[800, 1200, 1500, 2000, 800][i % 5]}` : ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'][i % 5]}</small></div>`).join('')}</div>`;
-    } else if (t === 'PROFILE' || t === 'LEADERBOARDS') {
+    } else if (t === 'PROFILE') {
       h = `<h2>${t}</h2><div class="statsgrid"><div><b>${pr.wins}</b><span>Wins</span></div><div><b>${pr.matches}</b><span>Matches</span></div><div><b>${pr.kills}</b><span>Eliminations</span></div><div><b>${pr.level}</b><span>Level</span></div></div><p class="sub">Name: <b>${esc(pr.name)}</b> — click your name in the lobby to change it.</p>`;
     } else if (t === 'CHALLENGES' || t === 'BATTLE PASS') {
       h = `<h2>${t}</h2><div class="chlist">${CHALLENGES.map((c) => `<div class="chi"><span>${c.name}</span><div class="xpbar"><i style="width:${(progress(pr, c) / c.goal) * 100}%"></i></div><b>${progress(pr, c)} / ${c.goal}</b><span class="st">${ICON.star}</span><b>${CHALLENGE_XP} XP</b></div>`).join('')}</div>`;
@@ -328,7 +334,7 @@ export class Lobby {
 
   locker(p) {
     const RAR = [['Common', '#b1b9c4'], ['Uncommon', '#5ee03a'], ['Rare', '#38b6ff'], ['Epic', '#c45cff'], ['Legendary', '#f5a43a']];
-    const TAG = ['Ready for anything the island throws at you.', 'Calm under fire, sharp in the build.', 'Always the first to land and the last to leave.', 'Fast hands and a faster trigger.', 'Victory without taking a scratch.', 'Red alert. No mercy in the storm.', 'Moves unseen through the darkest zones.', 'Pure bones, pure attitude.', 'Blue skies and a bright future.', 'Nine lives, zero fear.'];
+    const TAG = ['Ready for anything the island throws at you.', 'Calm under fire, sharp in the build.', 'Always the first to land and the last to leave.', 'Fast hands and a faster trigger.', 'Victory without taking a scratch.', 'Red alert. No mercy in the storm.', 'Moves unseen through the darkest zones.', 'Pure bones, pure attitude.', 'Blue skies and a bright future.'];
     const thumbs = this.skinThumbs();
     let filter = -1;
     let q = '';
@@ -438,16 +444,27 @@ export class Lobby {
       if (!d || typeof d !== 'object') return;
       const now = performance.now(), prev = this.peers.get(peer), q = d.q ? 1 : 0;
       // qSince = wann DIESER Client den Peer zum ersten Mal als "in der Warteschlange" gesehen hat (lokale Uhr, unabhängig von der Uhr des anderen)
-      this.peers.set(peer, { ...d, q, qSince: q ? (prev && prev.q ? prev.qSince : now) : 0, name: String(d.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+d.skin || 0) | 0)), seen: now });
+      this.peers.set(peer, { ...d, m: okMode(d.m), nf: d.nf ? 1 : 0, w: String(d.w || '').slice(0, 16), q, qSince: q ? (prev && prev.q ? prev.qSince : now) : 0, name: String(d.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+d.skin || 0) | 0)), seen: now });
+      const mt = Math.min(+d.mt || 0, Date.now() + 60000);
+      if (this.code && mt > this.modeT) { const m = okMode(d.m); if (m !== this.mode) this.setMode(m, this.fill, mt); else this.modeT = mt; }
     });
-    on('go', (d) => { if (!d || !Array.isArray(d.roster)) return; if (typeof d.delay === 'number') d.t0 = Date.now() + Math.max(0, Math.min(10000, d.delay)); d.roster = d.roster.filter((r) => r && typeof r.id === 'string').slice(0, 100).map((r) => ({ ...r, name: String(r.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+r.skin || 0) | 0)) })); if (!this.app.match && d.matchId !== this.lastMatchId && d.roster.some((r) => r.id === net.selfId)) this.startFrom(d); });
-    net.onJoin = () => this.hello();
+    on('rk', (d) => RANKED.receive(d));
+    on('go', (d) => { if (!d || !Array.isArray(d.roster)) return; if (typeof d.delay === 'number') d.t0 = Date.now() + Math.max(0, Math.min(10000, d.delay)); d.roster = d.roster.filter((r) => r && typeof r.id === 'string').slice(0, 100).map((r) => ({ ...r, name: String(r.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+r.skin || 0) | 0)), team: Number.isFinite(+r.team) ? +r.team | 0 : undefined, nf: r.nf ? 1 : 0 })); d.mode = okMode(d.mode); d.matchId = String(d.matchId || '').replace(/[^a-z0-9]/gi, '').slice(0, 16); if (!this.app.match && d.matchId !== this.lastMatchId && d.roster.some((r) => r.id === net.selfId)) this.startFrom(d); });
+    net.onJoin = (p) => { this.hello(); RANKED.share(p); };
     net.onLeave = (p) => this.peers.delete(p);
     this.peers = new Map(this.peers);
     clearInterval(this.hiTimer);
     this.hiTimer = setInterval(() => this.hello(), 1000);
   }
-  hello() { send('hi', { name: this.profile.name, skin: this.profile.skin, q: this.queued ? 1 : 0, qt: this.qt || 0 }); this.updateNetText(); }
+  /** Spielmodus wechseln. Im privaten Raum übernehmen alle die jeweils letzte Änderung. */
+  setMode(mode, fill = this.fill, t = Date.now()) {
+    const changed = mode !== this.mode;
+    this.mode = mode; this.fill = fill; this.modeT = t;
+    $('#lb-modename', this.el).textContent = MODE_NAMES[mode];
+    if (changed && this.queued) this.cancelQueue(); else this.hello();
+  }
+  want() { return this.mode === 'duos' && this.code ? this.partner : ''; }
+  hello() { send('hi', { name: this.profile.name, skin: this.profile.skin, q: this.queued ? 1 : 0, qt: this.qt || 0, m: this.mode, mt: this.modeT, nf: this.fill ? 0 : 1, w: this.want() }); this.updateNetText(); }
   updateNetText(ok = !!net.room) {
     const el = $('#lb-net', this.el); if (!el) return;
     const n = this.peers ? [...this.peers.values()].filter((p) => performance.now() - p.seen < 4000).length : 0;
@@ -468,8 +485,8 @@ export class Lobby {
 
   queuedList() {
     const now = performance.now();
-    const list = [{ id: net.selfId, name: this.profile.name, skin: this.profile.skin, qt: this.qStart || now }];
-    for (const [id, p] of this.peers) if (p.q && now - p.seen < 4000) list.push({ id, name: p.name, skin: p.skin, qt: p.qSince || now });
+    const list = [{ id: net.selfId, name: this.profile.name, skin: this.profile.skin, qt: this.qStart || now, nf: this.fill ? 0 : 1, want: this.want() }];
+    for (const [id, p] of this.peers) if (p.q && p.m === this.mode && now - p.seen < 4000) list.push({ id, name: p.name, skin: p.skin, qt: p.qSince || now, nf: p.nf, want: p.w });
     return list.sort((a, b) => (a.id < b.id ? -1 : 1));
   }
 
@@ -491,11 +508,12 @@ export class Lobby {
     const idle = this.code ? [...this.peers.values()].filter((p) => !p.q && now - p.seen < 4000).length : 0;
     if (idle) left = Math.max(left, CUSTOM_WAIT - (now - earliest) / 1000);
     const humans = Math.min(list.length, MAX_PLAYERS);
-    $('#lb-mm', this.el).innerHTML = `<b>Matchmaking…</b> Players found: <b>${humans}</b> / ${MAX_PLAYERS}<br><small>${idle ? `Waiting for ${idle} friend(s) to press PLAY · ` : ''}Bots fill ${MAX_PLAYERS - humans} slots in ${Math.ceil(left)}s</small>`;
+    $('#lb-mm', this.el).innerHTML = `<b>Matchmaking ${{ solo: 'Solo', duos: 'Duos', rebirth: 'Rebirth' }[this.mode]}…</b> Players found: <b>${humans}</b> / ${MAX_PLAYERS}<br><small>${idle ? `Waiting for ${idle} friend(s) to press PLAY · ` : ''}Bots fill ${MAX_PLAYERS - humans} slots in ${Math.ceil(left)}s</small>`;
     const leader = list[0].id === net.selfId;
     if (leader && (left <= 0 || list.length >= MAX_PLAYERS)) {
-      const roster = list.slice(0, MAX_PLAYERS).map(({ id, name, skin }) => ({ id, name, skin }));
-      const d = { matchId: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 2 ** 31) | 0, delay: 5000, t0: Date.now() + 5000, roster, host: net.selfId, code: this.code };
+      const duos = this.mode === 'duos', cut = list.slice(0, MAX_PLAYERS);
+      const roster = duos ? pairTeams(cut, !!this.code).map(({ id, name, skin, team, nf }) => ({ id, name, skin, team, nf })) : cut.map(({ id, name, skin }) => ({ id, name, skin }));
+      const d = { matchId: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 2 ** 31) | 0, delay: 5000, t0: Date.now() + 5000, roster, host: net.selfId, code: this.code, mode: this.mode };
       // mehrfach senden, falls ein Paket verloren geht (delay wird jeweils angepasst)
       send('go', d);
       for (const ms of [500, 1500]) setTimeout(() => send('go', { ...d, delay: d.delay - ms }), ms);
@@ -523,7 +541,30 @@ export class Lobby {
     if (!this.queued) $('#lb-mm', this.el).innerHTML = '';
   }
 
+  /** Duo im privaten Raum: der Partner steht neben dir in der Lobby. */
+  updateMate(dt) {
+    const now = performance.now();
+    if (now - (this._mateT || 0) > 400) {
+      this._mateT = now; let id = null;
+      if (this.mode === 'duos' && this.code) {
+        const L = [{ id: net.selfId, name: this.profile.name, want: this.want() }]; for (const [k, p] of this.peers) if (now - p.seen < 4000) L.push({ id: k, name: p.name, want: p.w });
+        const T = pairTeams(L, true), me = T.find((x) => x.id === net.selfId), o = T.find((x) => x !== me && x.team === me.team); id = o ? o.id : null;
+      }
+      const p = id && this.peers.get(id), el = $('#lb-mate', this.el);
+      if (!p) { if (this.mateAv) { this.scene.remove(this.mateAv.root); this.mateAv = null; } } else {
+        if (!this.mateAv || this.mateAv.skinIdx !== p.skin) { if (this.mateAv) this.scene.remove(this.mateAv.root); this.mateAv = new Avatar(p.skin); this.mateAv.root.position.set(this.slots[1].x, this.avatar.root.position.y, this.slots[1].z); this.mateAv.root.rotation.y = this.avatar.root.rotation.y + 0.25; this.scene.add(this.mateAv.root); }
+        el.querySelector('b').textContent = p.name; el.querySelector('small').textContent = p.q ? 'Ready' : 'Not Ready'; el.classList.toggle('ok', !!p.q);
+      }
+      el.classList.toggle('on', !!p);
+    }
+    if (!this.mateAv) return;
+    this.mateAv.update(dt, { speed: 0, phase: 'ground', pitch: 0, unarmed: true, idle: true });
+    const v = this.mateAv.root.position.clone(); v.y += 2.2; v.project(this.cam); const el = $('#lb-mate', this.el);
+    el.style.left = ((v.x + 1) / 2) * 100 + '%'; el.style.top = ((1 - v.y) / 2) * 100 + '%';
+  }
+
   render(renderer, dt, t) {
+    this.updateMate(dt);
     this.avatar.update(dt, { speed: 0, phase: 'ground', pitch: 0, unarmed: true, idle: true });
     this.parts.rotation.y = t * 0.01;
     const pos = this.parts.geometry.attributes.position;
@@ -535,7 +576,7 @@ export class Lobby {
     $('#lb-friends', this.el).textContent = this.peers.size;
     if (!this.plusEls) this.plusEls = [...this.el.querySelectorAll('.plus-slot')];
     const p0 = this.slots[0].clone().project(this.cam); const rowTop = ((1 - p0.y) / 2) * 100 + '%';
-    this.slots.forEach((v, i) => { const p = v.clone().project(this.cam); this.plusEls[i].style.left = ((p.x + 1) / 2) * 100 + '%'; this.plusEls[i].style.top = rowTop; const px = ((p.x + 1) / 2) * innerWidth; this.plusEls[i].style.visibility = px < 310 || px > innerWidth - 40 ? 'hidden' : 'visible'; });
+    this.slots.forEach((v, i) => { const p = v.clone().project(this.cam); this.plusEls[i].style.left = ((p.x + 1) / 2) * 100 + '%'; this.plusEls[i].style.top = rowTop; const px = ((p.x + 1) / 2) * innerWidth; this.plusEls[i].style.visibility = px < 310 || px > innerWidth - 40 || (i === 1 && this.mateAv) ? 'hidden' : 'visible'; });
     this.app.render(this.scene, this.cam);
   }
   resize() { this.cam.aspect = innerWidth / innerHeight; this.cam.updateProjectionMatrix(); if (this.el.classList.contains('locker')) this.lockerView(); }

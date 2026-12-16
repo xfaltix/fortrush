@@ -531,3 +531,40 @@ p.small { font-size: 13px; opacity: .8; }
 #sprite-badge i { font-style: normal; font-size: 30px; }
 #sprite-badge b { display: block; font: 600 15px Oswald, sans-serif; text-transform: uppercase; }
 #sprite-badge span { font-size: 13px; }
+
+/* ---- Duo: Partner, Marker, K. o. ---- */
+#mate { position: absolute; left: 6px; top: 96px; display: none; flex-wrap: wrap; align-items: center; width: 250px; gap: 2px 6px; padding-left: 16px; font: 700 14px var(--font); }
+#mate.on { display: flex; }
+#hud.nosquad #mate { display: none; }
+#mate .dia { width: 9px; height: 9px; background: #ffd23a; transform: rotate(45deg); }
+#mate b { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mate em { font: 800 10px var(--font); letter-spacing: .4px; color: #ff6a5a; }
+#mate .sqbars { margin-left: 10px; }
+#mate .sb i { transition: width .15s; }
+#mate[data-s=down] .dia, #mate[data-s=down] .sb.hp i { background: #ff4a4a; }
+#mate[data-s=down] em { animation: duoblink 1s infinite; }
+#mate[data-s=out] { opacity: .55; }
+#matepin { position: absolute; left: 0; top: 0; display: none; text-align: center; pointer-events: none; text-shadow: 0 1px 3px #000, 0 0 2px #000; will-change: transform; }
+#matepin.on { display: block; }
+#matepin b { display: block; font: 700 13px/1.1 var(--font); color: #ffd23a; white-space: nowrap; }
+#matepin small { display: block; font: 600 11px/1.2 var(--font); color: #fff; white-space: nowrap; }
+#matepin i { display: block; width: 0; height: 0; margin: 2px auto 0; border: 6px solid transparent; border-top: 8px solid #ffd23a; border-bottom: 0; }
+#matepin.down b { color: #ff6a5a; animation: duoblink 1s infinite; } #matepin.down i { border-top-color: #ff4a4a; }
+#downed { position: absolute; left: 50%; top: 21%; transform: translateX(-50%); display: none; width: 300px; text-align: center; text-shadow: 0 2px 4px rgba(0,0,0,.7); }
+#downed.on { display: block; }
+#downed h3 { margin: 0; font: italic 800 34px/1.1 var(--font); color: #ff5a4a; }
+#downed span { display: block; margin: 4px 0 8px; font: 700 16px var(--font); }
+#downed .db { height: 10px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.35); }
+#downed .db i { display: block; height: 100%; background: #ff4a4a; }
+#downed.rev h3 { color: #7aff5a; } #downed.rev .db i { background: #5ae04a; }
+#hud.isdown::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(120,0,0,.42)); }
+#hud.isdown #br, #hud.isdown #crosshair { opacity: .25; }
+#hud.isdown #v-hp-b { background: #ff4a4a; }
+#hud.dead #matepin, #hud.victory #matepin, #hud.dead #downed { display: none; }
+.pcard.revive { border-left: 4px solid #5ae04a; }
+@keyframes duoblink { 50% { opacity: .45; } }
+body.mobile #mate { left: calc(160 * var(--u)); top: calc(30 * var(--u)); font-size: calc(11 * var(--u)); padding: 0; width: auto; }
+#lobby .lb-mate { position: absolute; transform: translate(-50%, -100%); display: none; text-align: center; pointer-events: none; font: 700 2.1vh/1.2 var(--font); color: #fff; text-shadow: 0 2px 4px rgba(0,10,60,.55); white-space: nowrap; }
+#lobby .lb-mate.on { display: block; }
+#lobby .lb-mate small { display: block; font: 700 1.6vh/1.3 var(--font); opacity: .9; } #lobby .lb-mate.ok small { color: #7aff5a; }
+#lobby.subpage .lb-mate, #lobby.locker .lb-mate { display: none; }
