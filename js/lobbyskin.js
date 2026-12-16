@@ -195,7 +195,9 @@ function beamTexture() {
   const g = c.getContext('2d'), img = g.createImageData(W, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const u = (x + 0.5) / W - 0.5, v = y / (H - 1);
-    const a = Math.exp(-Math.pow(u / 0.26, 2) * 1.5) * Math.pow(1 - v, 1.35) * Math.min(1, (1 - v) * 18);
+    const side = Math.exp(-Math.pow(u / 0.25, 2) * 1.6);
+    const up = Math.pow(1 - v, 0.5) * Math.pow(v, 2.2) / 0.275;
+    const a = side * Math.min(1, up * 1.15);
     const i = (y * W + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255; img.data[i + 3] = Math.round(a * 255);
   }
   g.putImageData(img, 0, 0);
@@ -216,25 +218,24 @@ function setupSlotBeam(L) {
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 5.2), mat(beamTexture())); plane.position.y = 2.6;
   const disc = new THREE.Mesh(new THREE.CircleGeometry(0.85, 32), mat(discTexture())); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.02;
   grp.add(plane, disc); L.scene.add(grp);
-  const B = L.slotBeam = { grp, plane, disc, a: 0, to: 0, idx: -1, timer: 0, raf: 0, last: 0 };
+  const B = L.slotBeam = { grp, plane, disc, a: 0, to: 0, idx: -1, raf: 0, last: 0 };
   const tick = (now) => {
     const dt = Math.min(0.05, (now - B.last) / 1000 || 0.016); B.last = now;
-    B.a += (B.to - B.a) * Math.min(1, dt * (B.to ? 6 : 4.5));
+    B.a += (B.to - B.a) * Math.min(1, dt * (B.to ? 7 : 5));
     if (B.to === 0 && B.a < 0.01) { B.a = 0; grp.visible = false; B.raf = 0; return; }
-    plane.material.opacity = B.a * 0.62; disc.material.opacity = B.a * 0.5;
-    plane.scale.set(0.82 + 0.18 * B.a, 0.9 + 0.1 * B.a, 1);
+    plane.material.opacity = B.a * 0.7; disc.material.opacity = B.a * 0.55;
+    plane.scale.set(0.85 + 0.15 * B.a, 0.55 + 0.45 * B.a, 1);
+    plane.position.y = 2.6 * plane.scale.y;
     B.raf = requestAnimationFrame(tick);
   };
   B.run = () => { if (!B.raf) { B.last = performance.now(); B.raf = requestAnimationFrame(tick); } };
 }
-function toggleSlotBeam(L, i) {
+function showSlotBeam(L, i, on) {
   setupSlotBeam(L);
+  L.scene.traverse((o) => { if (o.isMesh && o.geometry?.type === 'CylinderGeometry' && o.geometry.parameters.height === 7) o.visible = false; });
   const B = L.slotBeam, ped = PEDS[i + 1]; if (!ped) return;
-  clearTimeout(B.timer);
-  if (B.to && B.idx === i) { B.to = 0; B.run(); return; }
-  B.idx = i; B.to = 1; B.grp.visible = true;
-  B.grp.position.set(ped[0], 0.19, ped[1]);
-  B.timer = setTimeout(() => { B.to = 0; B.run(); }, 4000);
+  if (on) { B.idx = i; B.to = 1; B.grp.visible = true; B.grp.position.set(ped[0], 0.19, ped[1]); }
+  else if (B.idx === i) B.to = 0;
   B.run();
 }
 function paintScene(L) {
@@ -312,7 +313,7 @@ function hook(L) {
   sync(); setInterval(sync, 800);
   paintScene(L);
   setupSlotBeam(L);
-  el.querySelectorAll('.plus-slot').forEach((b, i) => b.addEventListener('click', () => toggleSlotBeam(L, i)));
+  el.querySelectorAll('.plus-slot').forEach((b, i) => { b.addEventListener('pointerenter', () => showSlotBeam(L, i, true)); b.addEventListener('pointerleave', () => showSlotBeam(L, i, false)); });
   if (L.xmas) { // Weihnachtsmütze flacher, damit sie nicht in den Spielernamen ragt
     const hat = L.santaHat.bind(L), flat = (av) => av.headG.children.at(-1).scale.set(1, 0.6, 1);
     L.santaHat = (av) => { hat(av); flat(av); };
