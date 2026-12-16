@@ -394,6 +394,8 @@ export class BuildSystem {
   add(data, instant = false) {
     const key = data.key || BuildSystem.key(data.type, data.ix, data.iy, data.iz, data.dir || 0);
     if (this.pieces.has(key)) return null;
+    // player pieces must not overlap existing ones (e.g. two stairs of different rotation in one tile)
+    if (!data.world && !this.canPlace({ type: data.type, ix: data.ix, iy: data.iy, iz: data.iz, dir: data.dir || 0 })) return null;
     const p = { key, type: data.type, mat: data.mat, ix: data.ix, iy: data.iy, iz: data.iz, dir: data.dir || 0, world: !!data.world, owner: data.owner || null };
     p.maxHp = MAT_HP[p.mat] * (p.world ? 1.4 : 1);
     p.hp = instant ? p.maxHp : p.maxHp * 0.25;
@@ -611,29 +613,90 @@ export class BuildSystem {
     return best;
   }
 
-  // push a vertical cylinder out of walls
-  collide(pos, radius, height) {
+  // ---------- placement validity ----------
+  // true when the piece neither exists already nor intersects another piece that occupies the same tile volume.
+  // Stairs and roofs (cone) fill a whole tile cell of one level, so only ONE of them may live in a cell+level,
+  // no matter how it is rotated. (Walls sit on edges, floors are flat slabs; stair-on-floor stays allowed.)
+  canPlace(plc) {
+    const { type, ix, iy, iz } = plc, dir = plc.dir || 0;
+    if (this.has(BuildSystem.key(type, ix, iy, iz, dir))) return false;
+    if (type === 'stair') {
+      for (let d = 0; d < 4; d++) if (this.has(BuildSystem.key('stair', ix, iy, iz, d))) return false;
+      if (this.has(BuildSystem.key('cone', ix, iy, iz, 0))) return false;
+    } else if (type === 'cone') {
+      for (let d = 0; d < 4; d++) if (this.has(BuildSystem.key('stair', ix, iy, iz, d))) return false;
+    }
+    return true;
+  }
+
+  // push the cylinder out of one AABB (horizontal only). With `solidInside` false a cylinder whose centre is
+  // already inside the box is left alone (piece was placed on top of the player - don't catapult them away).
+  pushOut(pos, b, radius, solidInside) {
+    const nx = Math.max(b[0], Math.min(pos.x, b[3]));
+    const nz = Math.max(b[2], Math.min(pos.z, b[5]));
+    const dx = pos.x - nx, dz = pos.z - nz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= radius * radius) return false;
+    if (d2 > 1e-6) {
+      const d = Math.sqrt(d2), push = radius - d;
+      pos.x += (dx / d) * push; pos.z += (dz / d) * push;
+      return true;
+    }
+    if (!solidInside) return false;
+    // inside: push along thin axis
+    if (b[3] - b[0] < b[5] - b[2]) pos.x += pos.x < (b[0] + b[3]) / 2 ? -(radius + (pos.x - b[0])) : radius + (b[3] - pos.x);
+    else pos.z += pos.z < (b[2] + b[5]) / 2 ? -(radius + (pos.z - b[2])) : radius + (b[5] - pos.z);
+    return true;
+  }
+
+  // Ramps are solid wedges from the sides / back. The solid zone is the strip of the ramp where the slab is higher
+  // than a step above the feet but still hits the head: you can walk under the high end (head room) and ride the
+  // low end up the ramp, but you can no longer slip into / through the ramp from the sides or the back.
+  collideStair(p, pos, radius, height, climb) {
+    const b = p.box;
+    // already riding / about to step onto the ramp -> never block
+    const cx = Math.max(b[0], Math.min(pos.x, b[3])), cz = Math.max(b[2], Math.min(pos.z, b[5]));
+    if ((pos.x - cx) * (pos.x - cx) + (pos.z - cz) * (pos.z - cz) >= radius * radius) return false;
+    const base = p.iy * H + 0.12;
+    if (this.surfaceAt(p, cx, cz) - pos.y <= climb) return false;
+    // strip of the ramp (0 = low end .. 1 = high end) that is too high to step on but not high enough to walk under
+    const lo = Math.max(0, (pos.y + climb - base) / H), hi = Math.min(1, (pos.y + height + 0.3 - base) / H);
+    if (lo >= hi) return false;
+    const [x0, z0] = [p.ix * T, p.iz * T];
+    const s = [x0, 0, z0, x0 + T, 0, z0 + T];
+    if (p.dir === 0) { s[2] = z0 + lo * T; s[5] = z0 + hi * T; }
+    else if (p.dir === 2) { s[2] = z0 + (1 - hi) * T; s[5] = z0 + (1 - lo) * T; }
+    else if (p.dir === 1) { s[0] = x0 + lo * T; s[3] = x0 + hi * T; }
+    else { s[0] = x0 + (1 - hi) * T; s[3] = x0 + (1 - lo) * T; }
+    return this.pushOut(pos, s, radius, false);
+  }
+
+  // push a vertical cylinder out of walls, floor slabs and stairs.
+  // `climb` = how high a ledge may be to still be stepped onto (must match the step height of groundAt):
+  // anything higher than that which overlaps the body is solid from the side.
+  collide(pos, radius, height, climb = 0.75) {
     let hit = false;
-    for (const p of this.nearby(pos.x, pos.z, 1)) {
-      if (p.type !== 'wall') continue;
-      for (const b of p.subBoxes || [p.box]) {
-      if (pos.y + height < b[1] + 0.05 || pos.y > b[4] - 0.35) continue;
-      const nx = Math.max(b[0], Math.min(pos.x, b[3]));
-      const nz = Math.max(b[2], Math.min(pos.z, b[5]));
-      const dx = pos.x - nx, dz = pos.z - nz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < radius * radius) {
-        if (d2 > 1e-6) {
-          const d = Math.sqrt(d2), push = radius - d;
-          pos.x += (dx / d) * push; pos.z += (dz / d) * push;
-        } else {
-          // inside: push along thin axis
-          if (b[3] - b[0] < b[5] - b[2]) pos.x += pos.x < (b[0] + b[3]) / 2 ? -(radius + (pos.x - b[0])) : radius + (b[3] - pos.x);
-          else pos.z += pos.z < (b[2] + b[5]) / 2 ? -(radius + (pos.z - b[2])) : radius + (b[5] - pos.z);
+    // two passes so that being pushed out of one piece into a neighbour (corners) is resolved as well
+    for (let pass = 0; pass < 2; pass++) {
+      let moved = false;
+      for (const p of this.nearby(pos.x, pos.z, 1)) {
+        if (p.type === 'wall') {
+          for (const b of p.subBoxes || [p.box]) {
+            if (pos.y + height < b[1] + 0.05 || pos.y > b[4] - 0.35) continue;
+            if (this.pushOut(pos, b, radius, true)) moved = true;
+          }
+        } else if (p.type === 'floor') {
+          // floor slab edges: walkable if low enough to step up, otherwise solid (no more running through slab sides)
+          for (const b of p.subBoxes || [p.box]) {
+            if (pos.y + height < b[1] + 0.02 || b[4] - pos.y <= climb) continue;
+            if (this.pushOut(pos, b, radius, false)) moved = true;
+          }
+        } else if (p.type === 'stair') {
+          if (this.collideStair(p, pos, radius, height, climb)) moved = true;
         }
-        hit = true;
       }
-      }
+      if (!moved) break;
+      hit = true;
     }
     return hit;
   }
@@ -685,13 +748,14 @@ export class BuildSystem {
   // - while standing on a ramp that rises the way you face, the next ramp/floor continues it one level higher
   // - never more than one tile ahead of the tile you stand on
   // - looking clearly up (> ~25°) raises the piece one level, looking down at your feet places floors / ramps below
-  placement(type, pos, yaw, pitch) {
+  placement(type, pos, yaw, pitch, rot = 0) {
     const r = Math.round(((yaw % (Math.PI * 2)) + Math.PI * 2) / (Math.PI / 2)) % 4; // 0 = facing -z, 1 = -x, 2 = +z, 3 = +x
     const sx = [0, -1, 0, 1][r], sz = [-1, 0, 1, 0][r]; // snapped facing
     const feet = pos.y + 0.05;
     const cx = Math.floor(pos.x / T), cz = Math.floor(pos.z / T);
     const base = Math.floor(feet / H + 0.12);
     const sdir = [2, 3, 0, 1][r];
+    const rdir = (sdir + (rot | 0)) & 3; // stair direction after the manual rotation (R)
     const onRamp = this.has(BuildSystem.key('stair', cx, Math.floor(feet / H), cz, sdir));
     const up = pitch > 0.42 ? 1 : 0;
     if (type === 'wall') {
@@ -703,7 +767,7 @@ export class BuildSystem {
     }
     // floor/ramp under yourself when looking down
     if ((type === 'floor' || type === 'stair') && pitch < -0.75 && !onRamp) {
-      return type === 'floor' ? { type, ix: cx, iy: base, iz: cz, dir: 0 } : { type, ix: cx, iy: base, iz: cz, dir: sdir };
+      return type === 'floor' ? { type, ix: cx, iy: base, iz: cz, dir: 0 } : { type, ix: cx, iy: base, iz: cz, dir: rdir };
     }
     const slope = H / T;
     const cand = (k) => {
@@ -712,17 +776,17 @@ export class BuildSystem {
       // distance from you to the near edge of that tile along the facing direction
       let dist = 0;
       if (k > 0) dist = r === 0 ? pos.z - (iz + 1) * T : r === 2 ? iz * T - pos.z : r === 1 ? pos.x - (ix + 1) * T : ix * T - pos.x;
-      const proj = onRamp ? feet + Math.max(0, dist) * slope : feet;
+      const proj = onRamp && !(type === 'stair' && rdir !== sdir) ? feet + Math.max(0, dist) * slope : feet;
       let iy = Math.floor(proj / H + 0.12) + up;
       if (type === 'cone') iy = Math.floor(feet / H + 0.12) + 1 - (pitch < -0.5 ? 1 : 0);
-      return { type, ix, iy, iz, dir: type === 'stair' ? sdir : 0 };
+      return { type, ix, iy, iz, dir: type === 'stair' ? rdir : 0 };
     };
     // first choice: the tile your crosshair is heading to (about 2.6 m ahead)
     const local = r === 0 ? pos.z - cz * T : r === 2 ? (cz + 1) * T - pos.z : r === 1 ? pos.x - cx * T : (cx + 1) * T - pos.x; // distance to the front edge of your tile
     let k = local < 2.6 ? 1 : 0;
     if (type === 'cone') k = local < 1.2 ? 1 : 0;
     const first = cand(k);
-    if (k === 0 && this.has(BuildSystem.key(first.type, first.ix, first.iy, first.iz, first.dir))) return cand(1);
+    if (k === 0 && !this.canPlace(first)) return cand(1);
     return first;
   }
 
