@@ -328,7 +328,7 @@ export class Lobby {
 
   locker(p) {
     const RAR = [['Common', '#b1b9c4'], ['Uncommon', '#5ee03a'], ['Rare', '#38b6ff'], ['Epic', '#c45cff'], ['Legendary', '#f5a43a']];
-    const TAG = ['Ready for anything the island throws at you.', 'Calm under fire, sharp in the build.', 'Always the first to land and the last to leave.', 'Fast hands and a faster trigger.', 'Victory without taking a scratch.', 'Red alert. No mercy in the storm.', 'Moves unseen through the darkest zones.', 'Pure bones, pure attitude.', 'Blue skies and a bright future.'];
+    const TAG = ['Ready for anything the island throws at you.', 'Calm under fire, sharp in the build.', 'Always the first to land and the last to leave.', 'Fast hands and a faster trigger.', 'Victory without taking a scratch.', 'Red alert. No mercy in the storm.', 'Moves unseen through the darkest zones.', 'Pure bones, pure attitude.', 'Blue skies and a bright future.', 'Nine lives, zero fear.'];
     const thumbs = this.skinThumbs();
     let filter = -1;
     let q = '';
