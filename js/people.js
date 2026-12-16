@@ -24,6 +24,7 @@ async function person(n) {
 }
 /** Alle Figuren laden. Fehlt eine, benutzt das Spiel dafür die einfache Figur aus charmesh.js. */
 export async function loadPeople(onProgress) {
-  let done = 0; const n = SKINS.length;
-  await Promise.all(SKINS.map((s, i) => person(i).catch((e) => console.warn('Figur fehlt:', e.message)).then(() => onProgress && onProgress(++done / n))));
+  let done = 0; const list = SKINS.map((s, i) => i).filter((i) => SKINS[i].base == null), n = list.length;
+  await Promise.all(list.map((i) => person(i).catch((e) => console.warn('Figur fehlt:', e.message)).then(() => onProgress && onProgress(++done / n))));
+  SKINS.forEach((s, i) => { if (s.base != null && PEOPLE[s.base]) PEOPLE[i] = PEOPLE[s.base]; }); // Farbvarianten teilen sich Netz und Texturen
 }

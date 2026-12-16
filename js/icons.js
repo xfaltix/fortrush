@@ -16,6 +16,7 @@ export const ICON = {
   bCone: '<svg viewBox="0 0 48 48"><path d="M24 8 44 28 24 38 4 28z" fill="rgba(140,210,255,.35)" stroke="#d8f2ff" stroke-width="2"/><path d="M24 8v30M4 28h40" stroke="#d8f2ff" stroke-width="1.2"/></svg>',
   speaker: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 9h4l5-4v14l-5-4H4z"/></svg>',
   crown: '<svg viewBox="0 0 24 24"><path fill="#f5c542" d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5z"/></svg>',
+  bucks: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#c97a08"/><circle cx="12" cy="12" r="9.4" fill="#ffd24a"/><circle cx="12" cy="12" r="7.4" fill="none" stroke="#e09a1a" stroke-width="1.2"/><path d="M8.6 6.8h4.5c2 0 3.2 1 3.2 2.5 0 1.1-.6 1.8-1.5 2.2 1.2.3 2 1.2 2 2.5 0 1.9-1.4 3-3.6 3H8.600zM11 8.800v1.900h1.600c.7 0 1.100-.4 1.100-1s-.4-.9-1.100-.9zm0 3.700v2.500h1.900c.8 0 1.300-.5 1.300-1.200 0-.8-.5-1.300-1.300-1.300z" fill="#8a4a00"/></svg>',
   vbuck: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#7fb3d8"/><circle cx="12" cy="12" r="7.5" fill="#e8f4ff"/><path d="M8 7.5h2.4L12 13l1.6-5.5H16L13.2 17h-2.4z" fill="#3a6fa0"/></svg>',
   friends: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4" fill="#fff"/><circle cx="16.5" cy="9" r="2.6" fill="#fff"/><path d="M2.5 20c0-3.6 2.9-6.3 6.5-6.3s6.5 2.7 6.5 6.3zM15 20c0-2.2-.7-3.9-1.9-5.2 3.4-.6 7.4 1.2 7.4 5.2z" fill="#fff"/></svg>',
   star: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="m12 2 3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8l-6.3 3.6 1.5-7.1L1.8 9.4 9 8.6z"/></svg>',

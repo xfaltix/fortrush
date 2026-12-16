@@ -510,7 +510,7 @@ export class Match {
       this.over = true;
       this.result = { place: 1, kills: this.stats.kills, victory: true };
       SFX.sfxVictory();
-      this.hud.showVictory(this.result);
+      this.app.payWin?.(this); this.hud.showVictory(this.result);
       if (this.rebirth) this.settleRebirth(1);
       unlock();
     }
@@ -1137,14 +1137,14 @@ export class Match {
     if (l.downed) { if (this.invOpen) this.hud.invUI.close(); this.prompt = null; this.aiming = false; this.buildMode = false; l.weapon.type = 'pickaxe'; return; }
     if (this.duo && this.updateRevive(dt)) return;
     if (this.paused || this.mapOpen || this.invOpen) { this.aiming = false; B0.showGhost(null); this.tickActions(dt); this.fireCd -= dt; this.syncHeld(); if (this.wheel) { this.wheel = null; this.hud.emoteWheel(false); } return; }
-    const keysSlots = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
+    const EW = this.app.lobby?.profile?.wheel || EMOTES.slice(0, 6).map((e) => e.id), keysSlots = EW.map((_, i) => 'Digit' + (i + 1));
     // emote wheel: hold the emote key, flick the mouse toward an emote and release (or tap + click / 1-6)
     if (P.has(KB.emote) && !this.wheel && l.onGround) { this.wheel = { x: 0, y: 0, sel: -1, t: 0, sticky: false }; this.hud.emoteWheel(true, -1); SFX.sfxClick(); }
     else if (this.wheel) {
       const w = this.wheel;
       w.t += dt; w.x += input.dx; w.y += input.dy;
       const r = Math.hypot(w.x, w.y);
-      if (r > 28) { const a = Math.atan2(w.x, -w.y); w.sel = Math.round(((a + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 3)) % 6; if (r > 110) { w.x *= 110 / r; w.y *= 110 / r; } }
+      if (r > 28) { const a = Math.atan2(w.x, -w.y); w.sel = Math.round(((a + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2 / EW.length)) % EW.length; if (r > 110) { w.x *= 110 / r; w.y *= 110 / r; } }
       let pick = false, close = false;
       keysSlots.forEach((k, i) => { if (P.has(k)) { w.sel = i; pick = true; } });
       if (input.lmbPressed && w.sel >= 0) pick = true;
@@ -1154,7 +1154,7 @@ export class Match {
       this.hud.emoteWheel(true, w.sel);
       if (pick || close) {
         this.wheel = null; this.hud.emoteWheel(false);
-        if (pick && w.sel >= 0) this.startEmote(EMOTES[w.sel].id);
+        if (pick && w.sel >= 0) this.startEmote(EW[w.sel]);
         this.fireCd = Math.max(this.fireCd, 0.2);
       }
       return;

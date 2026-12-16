@@ -5,6 +5,7 @@ import { esc } from './game.js';
 import { input } from './input.js';
 import { settings, keyName, onSettings } from './settings.js';
 import { EMOTES } from './character.js';
+import { pic, WIN_BUCKS } from './pass.js';
 import { InventoryUI } from './inventory.js';
 import { DOWN } from './duo.js';
 import { openBoard } from './ranked.js';
@@ -66,7 +67,7 @@ export class HUD {
 
   buildEmoteWheel() {
     const w = $('#emotewheel', this.el);
-    const R = 150, n = EMOTES.length;
+    const list = (this.app.lobby?.profile?.wheel || EMOTES.slice(0, 6).map((e) => e.id)).map((id) => EMOTES.find((e) => e.id === id)), n = list.length; this.ewList = list; this._ewSel = null;
     let h = '<svg viewBox="-200 -200 400 400">';
     for (let i = 0; i < n; i++) {
       const a0 = ((i - 0.5) / n) * Math.PI * 2 - Math.PI / 2, a1 = ((i + 0.5) / n) * Math.PI * 2 - Math.PI / 2;
@@ -74,9 +75,10 @@ export class HUD {
       h += `<path class="seg" data-i="${i}" d="M${p(a0 + 0.02, 62)} L${p(a0 + 0.02, 190)} A190,190 0 0 1 ${p(a1 - 0.02, 190)} L${p(a1 - 0.02, 62)} A62,62 0 0 0 ${p(a0 + 0.02, 62)}Z"/>`;
     }
     h += '</svg>';
-    EMOTES.forEach((e, i) => {
+    if (n === 1) h = '<svg viewBox="-200 -200 400 400"><circle class="seg" data-i="0" r="126" style="fill:none;stroke-width:120;stroke:rgba(10,20,50,.62)"/></svg>';
+    list.forEach((e, i) => {
       const a = (i / n) * Math.PI * 2 - Math.PI / 2;
-      h += `<div class="ew-it" data-i="${i}" style="left:calc(50% + ${(Math.cos(a) * 126).toFixed(0)}px);top:calc(50% + ${(Math.sin(a) * 126).toFixed(0)}px)"><span class="ew-ic">${EMOTE_ICON[e.id] || ''}</span><span class="ew-n">${i + 1}</span></div>`;
+      h += `<div class="ew-it" data-i="${i}" style="left:calc(50% + ${(Math.cos(a) * 126).toFixed(0)}px);top:calc(50% + ${(Math.sin(a) * 126).toFixed(0)}px)"><span class="ew-ic">${EMOTE_ICON[e.id] || pic('e_' + e.id)}</span><span class="ew-n">${i + 1}</span></div>`;
     });
     h += '<div class="ew-center"><b>EMOTE</b><span id="ew-name">Select</span></div>';
     w.innerHTML = h;
@@ -85,10 +87,11 @@ export class HUD {
     const w = $('#emotewheel', this.el);
     w.classList.toggle('on', open);
     if (!open) return;
+    const want = this.app.lobby?.profile?.wheel; if (want && want.join() !== this.ewList.map((e) => e.id).join()) this.buildEmoteWheel();
     if (this._ewSel === sel) return;
     this._ewSel = sel;
     w.querySelectorAll('[data-i]').forEach((el) => el.classList.toggle('sel', +el.dataset.i === sel));
-    $('#ew-name', this.el).textContent = sel >= 0 ? EMOTES[sel].name : 'Select';
+    $('#ew-name', this.el).textContent = sel >= 0 ? this.ewList[sel].name : 'Select';
   }
 
   updateKeyLabels() {
@@ -217,7 +220,7 @@ export class HUD {
     this.el.classList.remove('dead'); $('#death', this.el).className = 'overlay';
     this.el.classList.add('victory');
     $('#victory', this.el).className = 'overlay on';
-    $('#v-kills', this.el).textContent = r.kills;
+    $('#v-kills', this.el).textContent = r.kills; $('.bk-win', this.el).innerHTML = `${ICON.bucks}+${WIN_BUCKS} BUCKS`;
   }
 
   update(m, dt) {
@@ -519,7 +522,7 @@ const TEMPLATE = `
   <div class="pm-keys"><div><kbd>WASD</kbd><span>Move</span></div><div><kbd>Space</kbd><span>Jump</span></div><div><kbd>Shift</kbd><span>Crouch</span></div><div><kbd>LMB</kbd><span>Fire</span></div><div><kbd>RMB</kbd><span>Aim</span></div><div><kbd>R</kbd><span>Reload</span></div><div><kbd>E</kbd><span>Interact</span></div><div><kbd>1–5</kbd><span>Slots</span></div><div><kbd>F</kbd><span>Pickaxe</span></div><div><kbd>Q</kbd><span>Wall</span></div><div><kbd>X</kbd><span>Floor</span></div><div><kbd>C</kbd><span>Stairs</span></div><div><kbd>V</kbd><span>Cone</span></div><div><kbd>Tab</kbd><span>Inventory</span></div><div><kbd>G</kbd><span>Edit</span></div><div><kbd>B</kbd><span>Emote</span></div><div><kbd>M</kbd><span>Map</span></div></div>
   <p class="pm-note">RMB in build mode = material · rebind in Settings</p></div>
   <div class="pm-bottom"><button id="pm-lobby" class="danger">Return to Lobby</button></div></div></div>
-<div id="victory" class="overlay"><div class="vbanner"><span class="v1">#1</span><span class="vtxt">Victory Royale!</span></div><div class="rb-sum"></div>
+<div id="victory" class="overlay"><div class="vbanner"><span class="v1">#1</span><span class="vtxt">Victory Royale!</span></div><div class="bk-win"></div><div class="rb-sum"></div>
   <div class="bottombar"><span class="vk">Eliminations: <b id="v-kills">0</b></span><button><kbd>M</kbd> View Match Stats</button><button>Report Player</button><button id="btn-lobby">Return To Lobby</button></div></div>
 <div id="death" class="overlay"><div class="dcard"><div class="dplace" id="d-place">#2</div><div class="dtitle">YOU PLACED</div><div class="dby" id="d-by"></div>
   <div class="dstats"><div><b id="d-kills">0</b><span>Eliminations</span></div><div><b id="d-dmg">0</b><span>Damage dealt</span></div><div><b id="d-built">0</b><span>Structures built</span></div></div><div class="rb-sum"></div></div>

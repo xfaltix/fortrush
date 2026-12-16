@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Avatar, EMOTES } from './character.js';
+import { Avatar } from './character.js';
 import { settings } from './settings.js';
 import { SKINS, MAX_PLAYERS, MATCHMAKING_WAIT, GAME_NAME } from './config.js';
 import { net, initNet, joinRoom, leaveRoom, send, on } from './net.js';
@@ -11,6 +11,7 @@ import { makeTeams, MODES, okMode } from './duo.js';
 import { LobbyScene } from './lobbyscene.js';
 import { RANKED, renderBoard } from './ranked.js';
 import { CHALLENGES, CHALLENGE_XP, progress } from './challenges.js';
+import { freshWallet, fixProfile, giveXp, claimAll, passPage, shopPage, leavePage, emoteModal, passDot, warmWheel, pic, RAR, MAX_LEVEL, XP_PER_LEVEL } from './pass.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 
@@ -30,7 +31,7 @@ export class Lobby {
   constructor(app) {
     this.app = app;
     this.el = $('#lobby');
-    this.profile = { name: 'Player' + Math.floor(1000 + Math.random() * 9000), skin: 0, level: 1, xp: 0, wins: 0, matches: 0, kills: 0 };
+    this.profile = { name: 'Player' + Math.floor(1000 + Math.random() * 9000), skin: 0, level: 1, xp: 0, wins: 0, matches: 0, kills: 0, ...freshWallet() };
     this.code = '';
     this.mode = 'solo'; this.modeT = 0; this.fill = true; this.partners = []; // Namen der eingeladenen Freunde
     this.queued = false;
@@ -48,8 +49,8 @@ export class Lobby {
 
   useAccount({ id, data }) {
     this.user = id;
-    this.profile.ch = {}; // Missionen gehören zum Konto, nicht zum Gast davor
-    Object.assign(this.profile, data);
+    Object.assign(this.profile, { ch: {}, ...freshWallet() }, data); // Missionen, Bucks und Besitz gehören zum Konto, nicht zum Gast davor
+    fixProfile(this.profile); this._bpSel = 0;
     $('#lb-pname', this.el).textContent = this.profile.name;
     $('#lb-account', this.el).textContent = 'Logout';
     this.setSkin(this.profile.skin);
@@ -80,7 +81,7 @@ export class Lobby {
     ACC.logout();
     this.user = null;
     this.guest = false;
-    Object.assign(this.profile, { name: 'Player' + Math.floor(1000 + Math.random() * 9000), skin: 0, level: 1, xp: 0, wins: 0, matches: 0, kills: 0, ch: {} });
+    Object.assign(this.profile, { name: 'Player' + Math.floor(1000 + Math.random() * 9000), skin: 0, level: 1, xp: 0, wins: 0, matches: 0, kills: 0, ch: {}, ...freshWallet() }); this._bpSel = 0;
     $('#lb-pname', this.el).textContent = this.profile.name;
     $('#lb-account', this.el).textContent = 'Login';
     this.tab('LOBBY');
@@ -98,7 +99,7 @@ export class Lobby {
     this.setSkin(this.profile.skin);
   }
 
-  santaHat(av) { av.headG.add(this.set.santaHat(av)); }
+  santaHat(av) { if (!av.ownHat) av.headG.add(this.set.santaHat(av)); }
 
   setSkin(i) {
     this.profile.skin = i;
@@ -120,7 +121,7 @@ export class Lobby {
       <div class="lb-top">
         <div class="logo">${GAME_NAME}</div>
         <nav class="tabs">${['LOBBY', 'BATTLE PASS', 'CHALLENGES', 'LOCKER', 'ITEM SHOP', 'PROFILE', 'LEADERBOARDS', 'STORE'].map((t, i) => `<button class="tab${i === 0 ? ' on' : ''}" data-tab="${t}">${t}${t === 'LOCKER' ? '<i class="bang">!</i>' : ''}</button>`).join('')}</nav>
-        <div class="lb-right"><div class="cur">${ICON.vbuck}<b>0</b><span class="plus">+</span></div><div class="cur">${ICON.friends}<b id="lb-friends">0</b></div><div class="burger"><i></i><i></i><i></i></div></div>
+        <div class="lb-right"><div class="cur">${ICON.bucks}<b id="lb-bucks">0</b><span class="plus">+</span></div><div class="cur">${ICON.friends}<b id="lb-friends">0</b></div><div class="burger"><i></i><i></i><i></i></div></div>
       </div>
       <div class="lb-region">${GAME_NAME}<br>EU</div>
       <div class="lb-left">
@@ -153,14 +154,12 @@ export class Lobby {
     $('#lb-account', el).onclick = () => { SFX.sfxClick(); this.user ? this.logout() : this.loginModal(); };
     $('.burger', el).onclick = () => { SFX.sfxClick(); this.app.openSettings(); };
     $('#lb-settings', el).onclick = () => { SFX.sfxClick(); this.app.openSettings(); };
-    $('#lb-emote', el).onclick = () => {
-      this.modal(`<h3>EMOTES</h3><div class="modes emotes">${EMOTES.map((e, i) => `<div class="mode" data-em="${e.id}"><b>${e.name}</b><small>Slot ${i + 1}</small></div>`).join('')}</div><p class="small">In game: hold <kbd>B</kbd> and flick the mouse.</p><button class="mbtn" data-close>CLOSE</button>`);
-      document.querySelectorAll('[data-em]').forEach((d) => d.onclick = () => { this.avatar.playEmote(d.dataset.em); SFX.sfxClick(); document.querySelector('[data-close]')?.click(); });
-    };
+    $('#lb-emote', el).onclick = () => { SFX.sfxClick(); emoteModal(this); };
     window.addEventListener('keydown', (e) => {
       if (this.app.match || this.app.settingsUI?.open || !this.el.classList.contains('on') || e.target.tagName === 'INPUT') return;
-      if (e.code === settings.keys.emote) { this._em = ((this._em ?? -1) + 1) % EMOTES.length; this.avatar.playEmote(EMOTES[this._em].id); }
+      if (e.code === settings.keys.emote) { const W = this.profile.wheel; this._em = ((this._em ?? -1) + 1) % W.length; this.avatar.playEmote(W[this._em]); }
     });
+    $('#lb-bucks', el).parentNode.onclick = () => { SFX.sfxClick(); this.tab('ITEM SHOP'); };
     $('#lb-chg', el).onclick = () => this.modal(`<h3>GAME MODES</h3><div class="modes"><div class="mode on"><b>SOLO</b><small>${MAX_PLAYERS} players · bots fill empty slots</small></div><div class="mode dis"><b>DUOS</b><small>Coming soon</small></div><div class="mode dis"><b>SQUADS</b><small>Coming soon</small></div></div><button class="mbtn" data-close>OK</button>`);
     $('#lb-news', el).onclick = () => this.modal(`<h3>NEWS</h3><p><b>${GAME_NAME} Battle Royale</b> — Drop from the Battle Bus, loot, build and be the last one standing. Real players join you peer-to-peer; empty slots are filled with bots.</p><p>Tip: Hold <kbd>RMB</kbd> to aim. In build mode, <kbd>RMB</kbd> switches material.</p><button class="mbtn" data-close>CLOSE</button>`);
     $('#lb-howto', el).onclick = () => this.controlsModal();
@@ -174,21 +173,21 @@ export class Lobby {
     this.el.classList.toggle('subpage', t !== 'LOBBY');
     this.el.classList.toggle('locker', t === 'LOCKER');
     this.cam.clearViewOffset();
+    leavePage(this);
+    if (t === 'BATTLE PASS') { passPage(this, p); return; }
+    if (t === 'ITEM SHOP') { shopPage(this, p); return; }
     if (t === 'LEADERBOARDS') { p.innerHTML = '<div class="pin"><h2>REBIRTH LEADERBOARD</h2><div class="rk-page"></div></div>'; p.classList.add('on'); renderBoard($('.rk-page', p)); return; }
     if (t === 'LOBBY') { p.classList.remove('on'); return; }
     if (t === 'LOCKER') { this.locker(p); return; }
     let h = '';
     const pr = this.profile;
-    if (t === 'LOCKER' || t === 'ITEM SHOP') {
-      h = `<h2>${t === 'LOCKER' ? 'LOCKER' : 'ITEM SHOP'}</h2><p class="sub">${t === 'LOCKER' ? 'Select an outfit' : 'Featured items — all free in this build'}</p><div class="cards">${SKINS.map((s, i) => `<div class="card r${i % 5}${i === pr.skin ? ' on' : ''}" data-skin="${i}"><div class="sw" style="--c1:#${s.top.toString(16).padStart(6, '0')};--c2:#${s.accent.toString(16).padStart(6, '0')}"></div><b>${s.name.toUpperCase()}</b><small>${t === 'ITEM SHOP' ? `${ICON.vbuck}${[800, 1200, 1500, 2000, 800][i % 5]}` : ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'][i % 5]}</small></div>`).join('')}</div>`;
-    } else if (t === 'PROFILE') {
+    if (t === 'PROFILE') {
       h = `<h2>${t}</h2><div class="statsgrid"><div><b>${pr.wins}</b><span>Wins</span></div><div><b>${pr.matches}</b><span>Matches</span></div><div><b>${pr.kills}</b><span>Eliminations</span></div><div><b>${pr.level}</b><span>Level</span></div></div><p class="sub">Name: <b>${esc(pr.name)}</b> — click your name in the lobby to change it.</p>`;
-    } else if (t === 'CHALLENGES' || t === 'BATTLE PASS') {
+    } else if (t === 'CHALLENGES') {
       h = `<h2>${t}</h2><div class="chlist">${CHALLENGES.map((c) => `<div class="chi"><span>${c.name}</span><div class="xpbar"><i style="width:${(progress(pr, c) / c.goal) * 100}%"></i></div><b>${progress(pr, c)} / ${c.goal}</b><span class="st">${ICON.star}</span><b>${CHALLENGE_XP} XP</b></div>`).join('')}</div>`;
     } else h = `<h2>${t}</h2><p class="sub">Currently unavailable.</p>`;
     p.innerHTML = `<div class="pin">${h}</div>`;
     p.classList.add('on');
-    p.querySelectorAll('[data-skin]').forEach((c) => c.onclick = () => { this.setSkin(+c.dataset.skin); SFX.sfxClick(); this.tab(t); });
   }
 
   lockerView() {
@@ -196,40 +195,8 @@ export class Lobby {
     this.cam.setViewOffset(W, H, -W * 0.27, 0, W, H);
   }
 
-  skinThumbs() {
-    if (this._thumbs) return this._thumbs;
-    const out = [];
-    try {
-      const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-      r.setSize(200, 240, false);
-      r.setPixelRatio(1);
-      const sc = new THREE.Scene();
-      sc.add(new THREE.HemisphereLight(0xffffff, 0x7080b0, 1.6));
-      const dl = new THREE.DirectionalLight(0xffffff, 2.2);
-      dl.position.set(1.5, 3, 4);
-      sc.add(dl);
-      const cam = new THREE.PerspectiveCamera(30, 200 / 240, 0.1, 20);
-      cam.position.set(0, 1.5, 2.9);
-      cam.lookAt(0, 1.38, 0);
-      SKINS.forEach((_, i) => {
-        const av = new Avatar(i);
-        av.setWeapon(null);
-        av.root.rotation.y = Math.PI;
-        sc.add(av.root);
-        r.render(sc, cam);
-        out.push(r.domElement.toDataURL('image/png'));
-        sc.remove(av.root);
-      });
-      r.dispose();
-    } catch (e) { /* ignore */ }
-    this._thumbs = out;
-    return out;
-  }
-
   locker(p) {
-    const RAR = [['Common', '#b1b9c4'], ['Uncommon', '#5ee03a'], ['Rare', '#38b6ff'], ['Epic', '#c45cff'], ['Legendary', '#f5a43a']];
     const TAG = ['Ready for anything the island throws at you.', 'Calm under fire, sharp in the build.', 'Always the first to land and the last to leave.', 'Fast hands and a faster trigger.', 'Victory without taking a scratch.', 'Red alert. No mercy in the storm.', 'Moves unseen through the darkest zones.', 'Pure bones, pure attitude.', 'Blue skies and a bright future.', 'Nine lives, zero fear.'];
-    const thumbs = this.skinThumbs();
     let filter = -1;
     let q = '';
     p.innerHTML = `<div class="lk"><div class="lk-left">
@@ -240,15 +207,14 @@ export class Lobby {
       <div class="lk-btns"><button id="lk-style">Edit Style</button><button id="lk-save">Save and Exit</button></div>
     </div><div class="lk-info" id="lk-info"></div></div>`;
     const grid = $('#lk-grid', p), info = $('#lk-info', p);
-    const col = (n) => '#' + n.toString(16).padStart(6, '0');
     const showInfo = () => {
-      const i = this.profile.skin, s = SKINS[i], r = RAR[i % 5];
+      const i = this.profile.skin, s = SKINS[i], r = RAR[s.rar];
       info.style.setProperty('--rc', r[1]);
-      info.innerHTML = `<div class="lk-ih"><small><em>${r[0]}</em> | Outfit</small><b>${esc(s.name)}</b></div><div class="lk-ib">${TAG[i % TAG.length]}<br>Part of the <b>${esc(s.name)}</b> set.<br>Introduced in <b>Chapter 1, Season 1</b>.</div>`;
+      info.innerHTML = `<div class="lk-ih"><small><em>${r[0]}</em> | Outfit</small><b>${esc(s.name)}</b></div><div class="lk-ib">${s.tag || TAG[i % TAG.length]}<br>Part of the <b>${esc(SKINS[s.base ?? i].name)}</b> set.<br>Introduced in <b>Chapter 1, Season 1</b>.</div>`;
     };
     const draw = () => {
-      const ids = SKINS.map((s, i) => i).filter((i) => (filter < 0 || i % 5 === filter) && SKINS[i].name.toLowerCase().includes(q));
-      grid.innerHTML = ids.length ? ids.map((i) => `<div class="lk-card${i === this.profile.skin ? ' on' : ''}" data-skin="${i}" style="--rc:${RAR[i % 5][1]}">${thumbs[i] ? `<img src="${thumbs[i]}" alt="">` : `<div class="sw" style="--c1:${col(SKINS[i].top)};--c2:${col(SKINS[i].accent)}"></div>`}<span class="flag"></span><span class="bar"></span></div>`).join('') : '<div class="lk-empty">No outfits found</div>';
+      const ids = this.profile.own.filter((i) => (filter < 0 || SKINS[i].rar === filter) && SKINS[i].name.toLowerCase().includes(q));
+      grid.innerHTML = ids.length ? ids.map((i) => `<div class="lk-card${i === this.profile.skin ? ' on' : ''}" data-skin="${i}" style="--rc:${RAR[SKINS[i].rar][1]}">${pic('b' + i, true)}<span class="flag"></span><span class="bar"></span></div>`).join('') + (filter < 0 && !q ? '<div class="lk-empty">Get more outfits in the Battle Pass and the Item Shop.</div>' : '') : '<div class="lk-empty">No outfits found</div>';
       grid.querySelectorAll('[data-skin]').forEach((c) => c.onclick = () => { this.setSkin(+c.dataset.skin); SFX.sfxClick(); draw(); showInfo(); });
       $('#lk-fl', p).textContent = 'Filter - ' + (filter < 0 ? 'All' : RAR[filter][0]);
     };
@@ -300,26 +266,26 @@ export class Lobby {
     this.connect();
     SFX.startLobbyMusic();
     this.save();
-    if (!this.user && !this.guest) this.loginModal();
+    if (!this.user && !this.guest) this.loginModal(); else claimAll(this);
+    if (this.el.classList.contains('fullpage') || this.el.classList.contains('locker')) this.tab('LOBBY');
   }
-  hide() { this.save(); this.el.classList.remove('on'); SFX.stopLobbyMusic(); }
+  hide() { leavePage(this); this.save(); this.el.classList.remove('on'); SFX.stopLobbyMusic(); }
 
   refreshProfile() {
     const p = this.profile;
     $('#lb-level', this.el).textContent = p.level;
     $('#lb-xp', this.el).textContent = p.xp;
-    $('#lb-xpbar', this.el).style.width = p.xp + '%';
+    $('#lb-xpbar', this.el).style.width = (p.level >= MAX_LEVEL ? 100 : p.xp / XP_PER_LEVEL * 100) + '%';
+    $('#lb-bucks', this.el).textContent = p.bucks;
+    this.el.querySelector('.tab[data-tab="BATTLE PASS"]').classList.toggle('buyable', passDot(p)); warmWheel(p);
     this.el.querySelectorAll('[data-ch]').forEach((row) => {
       const c = CHALLENGES.find((x) => x.id === row.dataset.ch), n = progress(p, c);
       row.querySelector('b').textContent = `${n} / ${c.goal}`;
       row.querySelector('u').style.width = (n / c.goal) * 100 + '%';
     });
   }
-  addXp(n) {
-    const p = this.profile;
-    p.xp += n;
-    while (p.xp >= 100) { p.xp -= 100; p.level++; }
-  }
+  /** XP mit Boost gutschreiben, gibt die erhaltenen XP zurück */
+  addXp(n) { return giveXp(this.profile, n); }
 
   connect() {
     const room = 'lobby-' + (this.code ? 'c-' + this.code.toLowerCase() : 'public');
@@ -463,6 +429,7 @@ export class Lobby {
   }
 
   render(renderer, dt, t) {
+    if (this.page3d) { $('#lb-friends', this.el).textContent = this.peers.size; this.stage3d.render(dt, t); return; }
     this.updateMate(dt);
     this.avatar.update(dt, { speed: 0, phase: 'ground', pitch: 0, unarmed: true, idle: true });
     this.set.update(dt, t);

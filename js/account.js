@@ -2,7 +2,7 @@
 import { hashStr } from './util.js';
 
 const KEY = 'fortrush.accounts', SESSION = 'fortrush.session';
-const FIELDS = ['name', 'skin', 'level', 'xp', 'wins', 'matches', 'kills', 'ch'];
+const FIELDS = ['name', 'skin', 'level', 'xp', 'wins', 'matches', 'kills', 'ch', 'bucks', 'own', 'emo', 'wheel', 'pass', 'claimed'];
 
 function read() {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }

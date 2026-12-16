@@ -100,17 +100,31 @@ export const STORM_PHASES = [
   [15, 15, 0.0, 10],
 ];
 
+// rar: 0 Common … 4 Legendary. from: 'start' = von Anfang an, 'shop' = Item Shop (price in Bucks), 'pass' = Battle Pass.
+// base + style: andere Farbe einer vorhandenen Figur (h = Farbton drehen, s = Sättigung, v = Helligkeit, t/m = einfärben).
 export const SKINS = [
-  { name: 'Jacksy', top: 0x3d4a2a, pants: 0x8a6a46, skin: 0xe0ac7e, hair: 0x3a2a1a, helmet: 0x4b5a32, accent: 0xb0c050 },
-  { name: 'Ramiry', top: 0x2f5e3a, pants: 0x7a7a5a, skin: 0xc68a5a, hair: 0xb25a2a, helmet: null, accent: 0x40c0e0 },
-  { name: 'Headhunter', top: 0x5a4030, pants: 0x3a3a2a, skin: 0xf0c090, hair: 0xd0a040, helmet: null, accent: 0xe08040 },
-  { name: 'Spitfire', top: 0x2a2a30, pants: 0x50463a, skin: 0x9a6a4a, hair: 0x101010, helmet: 0x303034, accent: 0xff5040 },
-  { name: 'Wildcat', top: 0x7a2a2a, pants: 0x2a3a5a, skin: 0xe8b890, hair: 0x6a3a1a, helmet: null, accent: 0xffd040 },
-  { name: 'Renegade', top: 0x8a1a2a, pants: 0x1a1a2a, skin: 0xf2c8a0, hair: 0x2a1a10, helmet: null, accent: 0xff3050 },
-  { name: 'Raven', top: 0x1a1a24, pants: 0x14141c, skin: 0x3a3a50, hair: 0x101018, helmet: 0x20202a, accent: 0x9050ff },
-  { name: 'Skull', top: 0x101014, pants: 0x101014, skin: 0xeeeeee, hair: 0x101010, helmet: null, accent: 0xffffff },
-  { name: 'Hopefull', top: 0x174b91, pants: 0x171a20, skin: 0xe8b99c, hair: 0x087fc9, helmet: 0x242832, accent: 0x20bde8 },
-  { name: 'Nyra', top: 0x3f5590, pants: 0x1c1c22, skin: 0xf2c4a0, hair: 0x4f86e0, helmet: null, accent: 0xd9a63a },
+  { name: 'Jacksy', top: 0x3d4a2a, pants: 0x8a6a46, skin: 0xe0ac7e, hair: 0x3a2a1a, helmet: 0x4b5a32, accent: 0xb0c050, rar: 1, from: 'start' },
+  { name: 'Ramiry', top: 0x2f5e3a, pants: 0x7a7a5a, skin: 0xc68a5a, hair: 0xb25a2a, helmet: null, accent: 0x40c0e0, rar: 1, from: 'start' },
+  { name: 'Headhunter', top: 0x5a4030, pants: 0x3a3a2a, skin: 0xf0c090, hair: 0xd0a040, helmet: null, accent: 0xe08040, rar: 1, from: 'shop', price: 100 },
+  { name: 'Spitfire', top: 0x2a2a30, pants: 0x50463a, skin: 0x9a6a4a, hair: 0x101010, helmet: 0x303034, accent: 0xff5040, rar: 1, from: 'shop', price: 100 },
+  { name: 'Wildcat', top: 0x7a2a2a, pants: 0x2a3a5a, skin: 0xe8b890, hair: 0x6a3a1a, helmet: null, accent: 0xffd040, rar: 2, from: 'shop', price: 150 },
+  { name: 'Renegade', top: 0x8a1a2a, pants: 0x1a1a2a, skin: 0xf2c8a0, hair: 0x2a1a10, helmet: null, accent: 0xff3050, rar: 2, from: 'shop', price: 150 },
+  { name: 'Raven', top: 0x1a1a24, pants: 0x14141c, skin: 0x3a3a50, hair: 0x101018, helmet: 0x20202a, accent: 0x9050ff, rar: 3, from: 'shop', price: 200 },
+  { name: 'Skull', top: 0x101014, pants: 0x101014, skin: 0xeeeeee, hair: 0x101010, helmet: null, accent: 0xffffff, rar: 3, from: 'shop', price: 250 },
+  { name: 'Hopefull', top: 0x174b91, pants: 0x171a20, skin: 0xe8b99c, hair: 0x087fc9, helmet: 0x242832, accent: 0x20bde8, rar: 2, from: 'shop', price: 200 },
+  { name: 'Nyra', top: 0x3f5590, pants: 0x1c1c22, skin: 0xf2c4a0, hair: 0x4f86e0, helmet: null, accent: 0xd9a63a, rar: 4, from: 'shop', price: 300 },
+  // ---- Battle Pass ----
+  { name: 'Brix', top: 0x2c4a78, pants: 0x2c4a78, skin: 0xd8a27a, hair: 0x8a4a20, helmet: 0xf2c21a, accent: 0xf07a12, rar: 2, from: 'pass', tag: 'Builds faster than you can shoot.' },
+  { name: 'Marlow', top: 0x0f7f86, pants: 0x1d1b26, skin: 0x7a4a34, hair: 0xe0388c, helmet: null, accent: 0xff4fa8, rar: 3, from: 'pass', tag: 'Turn it up. The whole island should hear it.' },
+  { name: 'Don Velvet', top: 0x5b2a86, pants: 0x4a226e, skin: 0xd8a882, hair: 0x17120f, helmet: null, accent: 0xe8b84a, rar: 3, from: 'pass', tag: 'An offer the lobby can\'t refuse.' },
+  { name: 'Kelda', top: 0x2f6f86, pants: 0x3a3f4a, skin: 0xf0d0bc, hair: 0xe6e2d6, helmet: null, accent: 0x2f8fb4, rar: 3, from: 'pass', tag: 'The cold stopped following her years ago.' },
+  { name: 'Volt', top: 0x17181d, pants: 0x121318, skin: 0xe0b090, hair: 0x15120f, helmet: 0x17181d, accent: 0xd8ff1a, rar: 4, from: 'pass', tag: 'Fully charged. No off switch.' },
+  { name: 'Magmar', top: 0x2e2623, pants: 0x17110f, skin: 0x8a5a44, hair: 0x1a0d08, helmet: 0x2e2623, accent: 0xff5a10, rar: 4, from: 'pass', tag: 'Forged under the island. Still hot.' },
+  { name: 'Brix · Night Shift', base: 10, style: { h: 0.23, s: 1.0, v: 0.9 }, top: 0x4a2c78, pants: 0x4a2c78, accent: 0x5ad812, rar: 2, from: 'pass', tag: 'Same job, different hours.' },
+  { name: 'Marlow · Sunset', base: 11, style: { h: 0.52, s: 1.15, v: 1.1 }, top: 0x86300f, pants: 0x1d1b26, accent: 0x4fffa8, rar: 3, from: 'pass', tag: 'Golden hour, all day long.' },
+  { name: 'Don Velvet · Ivory', base: 12, style: { h: 0, s: 1, v: 1, t: 0xf0e6d2, m: 0.95 }, top: 0xe8e0d0, pants: 0xd8d0c0, accent: 0xe8b84a, rar: 3, from: 'pass', tag: 'Spotless suit. Spotless record.' },
+  { name: 'Kelda · Ember', base: 13, style: { h: 0.47, s: 1.1, v: 1.0 }, top: 0x862f34, pants: 0x3a3f4a, accent: 0xff8a7f, rar: 3, from: 'pass', tag: 'Even ice can burn.' },
+  { name: 'Volt · Overload', base: 14, style: { h: 0.62, s: 1, v: 1.1 }, top: 0x17181d, pants: 0x121318, accent: 0xb41aff, rar: 4, from: 'pass', tag: 'Pushed past the red line.' },
 ];
 
 export const BOT_NAMES = [

@@ -12,6 +12,7 @@ import { Atmosphere } from './atmosphere.js';
 import { CHAR } from './charmesh.js';
 import { Match } from './game.js';
 import { HUD } from './hud.js';
+import { WIN_BUCKS } from './pass.js';
 import { Lobby } from './lobby.js';
 import { loadPeople } from './people.js';
 import { input, initInput, endFrame, unlock, tryLock } from './input.js';
@@ -205,13 +206,16 @@ app.startMatch = (d) => {
   SFX.sfxBusHorn();
 };
 
+/** Sieg gutschreiben: 50 Bucks, genau einmal pro Match und sofort gespeichert. */
+app.payWin = (m) => { if (!m.result?.victory || m.winPaid) return; m.winPaid = true; const p = app.lobby.profile; p.wins++; p.bucks += WIN_BUCKS; app.lobby.save(); };
+
 app.returnToLobby = () => {
   const m = app.match;
   if (m) {
     const p = app.lobby.profile;
     if (m.rebirth) m.settleRebirth(m.result?.place || (m.duo ? m.aliveTeams().size : m.aliveCount())); // vorzeitig verlassen zählt als ausgeschieden
     p.kills += m.stats.kills;
-    if (m.result?.victory) p.wins++;
+    app.payWin(m);
     const place = m.duo ? (m.result?.place || m.aliveTeams().size) * m.teamSize : m.result?.place || m.aliveCount(); // Teams auf Spieler umrechnen
     app.lobby.addXp(10 + m.stats.kills * 15 + Math.max(0, MAX_PLAYERS - place) * 2 + (m.result?.victory ? 50 : 0));
     m.dispose();

@@ -18,7 +18,7 @@ function advance(match, c, change) {
   change(state(p));
   const now = progress(p, c);
   if (now === before) return;
-  if (now >= c.goal) { lobby.addXp(CHALLENGE_XP); match.hud.toast(`Mission complete: ${c.name} · +${CHALLENGE_XP} XP`); }
+  if (now >= c.goal) { const got = lobby.addXp(CHALLENGE_XP); match.hud.toast(`Mission complete: ${c.name} · +${got} XP`); }
   lobby.save();
 }
 

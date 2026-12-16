@@ -1,3 +1,4 @@
+import { DANCES } from './dances.js';
 // Procedural Web Audio sound design (no binary assets needed)
 let ctx = null, master = null, sfxBus = null, musicBus = null, noiseBuf = null;
 let windGain = null, stormGain = null, chestGain = null, musicTimer = null;
@@ -362,6 +363,7 @@ export function stopLobbyMusic() {
 // Emote music: short procedural groove per emote (kick, hat, bass + lead), loops while dancing
 let emoteTimer = null;
 const GROOVES = {
+  ...Object.fromEntries(DANCES.map((d) => [d.id, d])),
   dance: { bpm: 126, bass: [55, 55, 65.4, 73.4], lead: [440, 0, 523, 0, 587, 523, 440, 0] },
   floss: { bpm: 112, bass: [49, 49, 58.3, 65.4], lead: [392, 466, 0, 523, 0, 466, 392, 0] },
   takel: { bpm: 120, bass: [41.2, 41.2, 49, 55], lead: [330, 0, 330, 392, 0, 330, 294, 0] },

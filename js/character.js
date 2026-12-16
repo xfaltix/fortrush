@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeWeaponModel, makeItemModel, makeGlider } from './models.js';
 import { SKINS, WEAPONS, CONSUMABLES } from './config.js';
 import { BONES, JOINT, characterAssets } from './charmesh.js';
+import { DANCES, poseDance } from './dances.js';
 
 // Animiertes Skelett. Das Aussehen (Körper, Gesicht, Kleidung) kommt aus charmesh.js.
 // Gelenke: hips > spine > head, shoulders > elbows > hands, hips > thighs > knees > feet.
@@ -30,6 +31,7 @@ export const EMOTES = [
   { id: 'takel', name: 'Take the L', dur: 4.0 },
   { id: 'clap', name: 'Slow Clap', dur: 3.0 },
   { id: 'salute', name: 'Salute', dur: 2.4 },
+  ...DANCES, // aus Battle Pass und Shop (Reihenfolge nicht ändern: die Nummer wird im Netz übertragen)
 ];
 
 export class Avatar {
@@ -54,6 +56,7 @@ export class Avatar {
     this.ponyB = bone(this.headG, ...JOINT.pony); this.capeB = bone(this.spine, 0, 0.5, 0.14);
     this.cape = A.look.back === 'cape' ? { rotation: { x: 0 } } : null; this.pony = A.look.hairStyle === 'braid' ? { rotation: { x: 0 } } : null;
     const by = { hips: this.hips, spine: this.spine, head: this.headG, armL: this.armL, elbowL: this.elbowL, handL: this.handL, armR: this.armR, elbowR: this.elbowR, handR: this.handR, legL: this.legL, kneeL: this.kneeL, footL: this.footL, legR: this.legR, kneeR: this.kneeR, footR: this.footR, lids: this.lids, pony: this.ponyB, cape: this.capeB };
+    this.ownHat = !!A.look.ownHat; // trägt schon Hut oder Krone
     this.root.updateMatrixWorld(true);
     this.skeleton = new THREE.Skeleton(BONES.map((n) => by[n]));
     // nah: voller Detailgrad, ab 22 m die vereinfachte Figur
@@ -304,7 +307,7 @@ export class Avatar {
     if (this.emote) {
       this.emoteT += dt;
       this.gunPivot.visible = false;
-      if (this.emoteT > this.emote.dur && this.emote.id !== 'dance' && this.emote.id !== 'floss') { this.emote = null; }
+      if (!this.emote.loop && this.emoteT > this.emote.dur && this.emote.id !== 'dance' && this.emote.id !== 'floss') { this.emote = null; }
       else { this.poseEmote(this.emote.id, this.emoteT); return; }
     }
 
@@ -448,6 +451,7 @@ export class Avatar {
 
   poseEmote(id, t) {
     const b = this.body;
+    if (this.emote?.loop) { poseDance(this, id, t); return; }
     if (id === 'dance') {
       // "Default Dance": punchy alternating arm pumps + side-step bounce
       const bt = t * Math.PI * 2 * 1.05, k = Math.sin(bt), side = Math.sin(bt / 2);

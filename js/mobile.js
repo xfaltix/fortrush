@@ -3,7 +3,6 @@ import { input, press, release } from './input.js';
 import { settings } from './settings.js';
 import { CHALLENGES, progress } from './challenges.js';
 import * as SFX from './audio.js';
-import { EMOTES } from './character.js';
 
 const svg = (d) => `<svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const I = {
@@ -129,7 +128,7 @@ function setup(app) {
     menu: () => app.togglePause(true),
     pack: () => app.hud.invUI.toggle(),
     pin: toggleMap,
-    emote: () => match().startEmote(EMOTES[emote++ % EMOTES.length].id),
+    emote: () => { const W = app.lobby.profile.wheel; match().startEmote(W[emote++ % W.length]); },
     build: () => { const m = match(); if (m.buildMode) m.selectSlot(m.inv.sel); else tap(key('wall')); },
     // im Bau-/Edit-Modus: einmal "rechte Maustaste" (Material / zurücksetzen), sonst Zielen an/aus
     aim: () => { const m = match(); if (m.buildMode || m.editing) return tap(key('aim')); input.rmb ? up(key('aim')) : down(key('aim')); },

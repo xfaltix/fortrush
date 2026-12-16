@@ -246,6 +246,11 @@ function headgear(B, S) {
     B.add(new THREE.ConeGeometry(0.052, 0.12, 4).scale(1, 1, 0.55), { ...hd, c: 0x3a2620, s: HAIR, m });
     B.add(new THREE.ConeGeometry(0.03, 0.08, 4).scale(1, 1, 0.3).translate(0, -0.012, -0.022), { ...hd, c: 0xf0e4dc, s: HAIR, m: m.clone() });
   }
+  if (gear === 'horns') { // Krone aus Basalt mit glühenden Spitzen
+    band(HC + 0.085, 0.02, 0.018, { c: S.helmet, s: HARD }, 0.1); band(HC + 0.085, 0.004, 0.024, { c: 0xff5a10, s: GLOW }, 0.1);
+    for (const s of [-1, 1]) { const a = V(s * 0.1, HC + 0.1, -0.05), m = V(s * 0.2, HC + 0.15, -0.07), e = V(s * 0.17, HC + 0.3, -0.12); B.add(strand(a, m, e, 0.03, 0.026, V(0, 0, 1), 10, 0.25), { ...hd, c: S.helmet, s: HARD }); const p = V(s * 0.182, HC + 0.235, -0.1); B.add(strand(p, V(s * 0.181, HC + 0.28, -0.112), V(s * 0.168, HC + 0.325, -0.128), 0.013, 0.012, V(0, 0, 1), 6, 0.1), { ...hd, c: 0xff5a10, s: GLOW });
+      for (let i = 0; i < 3; i++) { const x = s * (0.028 + i * 0.033); B.add(new THREE.ConeGeometry(0.014, 0.075 - i * 0.012, 5), { ...hd, c: S.helmet, s: HARD, m: new THREE.Matrix4().makeRotationX(0.15).setPosition(x, HC + 0.135, -0.128 + i * 0.012) }); } }
+  }
   if (gear === 'helmet') {
     shell(B, { c: S.helmet, s: HARD, cf: (x, y) => 0.8 + 0.3 * sst(HC, HC + 0.17, y) }, (a) => (a < 0.9 ? 0.42 : 0.42 - 0.5 * sst(0.9, 1.5, a)), 0.027, S.fem, 36, 14, (a, e, t) => (t < 0.08 ? 0.006 : 0) + 0.004 * Math.max(0, Math.cos(a * 2)) * Math.cos(e));
     band(HC + 0.062, 0.011, 0.031, { c: 0x23211e, s: CLOTH }); B.box(0.05, 0.045, 0.02, 0, HC + 0.112, -0.137, { ...hd, c: 0x2a2c2e, s: HARD }, 0.006, -0.35);
@@ -433,6 +438,13 @@ const LOOK = [
   { hairStyle: 'swept', gear: 'headset', collar: 'high', jacket: 1, sleeve: 2, vest: 0x1e2a3c, cargo: 1, shoulder: 1, knee: -1, back: 'cape', eye: 0x20a0c0, armor: 0x2a3a54, boots: 0x20242c, fingerless: 1, pouch: 0x24304a },
   // Meow: Renegade-Figur (weiblich) mit Katzenohren, bauchfrei, Rock und offener Jacke
   { meow: 1, fem: 1, hairStyle: 'meow', gear: 'catears', collar: 'low', sleeve: 3, sleeveCol: 0x1d1c22, eye: 0x2456c8, brow: 0x2c4a90, boots: 0x5a70a8, lace: 0x5a70a8, glove: 0x18171c, fingerless: 1, tight: 1, bootH: 0.14, belt: 0x17161b },
+  // Battle Pass
+  { gear: 'helmet', collar: 'high', back: 'pack', pack: 0x5a4028, vest: 0xf07a12 },
+  { fem: 1, gear: 'headset', back: 'pack', pack: 0x1d1b26 },
+  { ownHat: 1 },
+  { fem: 1, gear: 'band', back: 'cape' },
+  { gear: 'plate' },
+  { gear: 'horns', back: 'cape', accentCol: 0x7a1a0c, ownHat: 1 },
 ];
 
 const cache = new Map();
@@ -440,18 +452,23 @@ const cache = new Map();
 function onPerson(H) {
   return (y, a, off) => { const dx = Math.sin(a), dz = -Math.cos(a); let b = -1, bs = -1; for (let i = 0; i < H.p.length; i += 3) { const x = H.p[i], z = H.p[i + 2], dy = Math.abs(H.p[i + 1] - y); if (dy > 0.03 || (H.j[i / 3 * 4] > 2 && H.j[i / 3 * 4] < 9)) continue; const al = x * dx + z * dz, side = Math.abs(x * dz - z * dx); if (side < 0.03 && al - side * 2 - dy > bs) { bs = al - side * 2 - dy; b = i; } } const r = b < 0 ? 0.12 : H.p[b] * dx + H.p[b + 2] * dz, N = b < 0 ? V(dx, 0, dz) : V(H.n[b], H.n[b + 1], H.n[b + 2]); return [V(dx * (r + off), y, dz * (r + off)), N]; };
 }
-function charMaterial(map, nmap) {
+function charMaterial(map, nmap, style) {
   const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 1, metalness: 1 });
   if (nmap) { m.normalMap = nmap; m.normalScale.set(0.9, 0.9); m.alphaTest = 0.32; m.alphaToCoverage = true; m.side = THREE.DoubleSide; }
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNoise: { value: TEX.noise }, uRim: CHAR.uRim, uRimCol: CHAR.uRimCol, uFill: CHAR.uFill });
+    Object.assign(sh.uniforms, { uNoise: { value: TEX.noise }, uRim: CHAR.uRim, uRimCol: CHAR.uRimCol, uFill: CHAR.uFill, uSty: { value: new THREE.Vector4(style?.h || 0, style?.s ?? 1, style?.v ?? 1, style?.m || 0) }, uStyT: { value: new THREE.Color(style?.t ?? 0xffffff) } });
     sh.vertexShader = 'attribute vec3 aM; varying vec3 vAM; varying vec3 vBp; varying vec3 vBn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vAM = aM; vBp = position; vBn = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vAM; varying vec3 vBp; varying vec3 vBn; uniform sampler2D uNoise; uniform float uRim, uFill; uniform vec3 uRimCol; float gH; float gGlow;
+      varying vec3 vAM; varying vec3 vBp; varying vec3 vBn; uniform vec4 uSty; uniform vec3 uStyT; uniform sampler2D uNoise; uniform float uRim, uFill; uniform vec3 uRimCol; float gH; float gGlow;
       vec4 tri(vec3 p, float s){ vec3 w = abs(normalize(vBn)); w /= w.x + w.y + w.z; return texture2D(uNoise, p.zy * s) * w.x + texture2D(uNoise, p.xz * s) * w.y + texture2D(uNoise, p.xy * s) * w.z; }
       vec3 bumpN(vec3 n, vec3 pos, float h, float s){ vec3 dx = dFdx(pos), dy = dFdy(pos); vec3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1); vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); vec3 r = abs(det) * n - s * g; float l = length(r); return l > 1e-12 ? r / l : n; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float pt = floor(vAM.z + 0.5); gH = 0.0; gGlow = 0.0; float dist = length(vViewPosition), fine = 1.0 - smoothstep(1.2, 6.0, dist);
+        float pt = floor(vAM.z + 0.5); gH = 0.0;
+        #ifdef STYLED // Farbvariante: nur Kleidung und Ausrüstung, nicht Haut, Haare und Augen
+        if (pt > 0.5 && (pt < 5.5 || pt == 7.0)) { vec3 q = sqrt(max(diffuseColor.rgb, 0.0)); float an = uSty.x * 6.28318, cs = cos(an), sn = sin(an); vec3 k = vec3(0.57735); q = q * cs + cross(k, q) * sn + k * dot(k, q) * (1.0 - cs);
+          float lu = dot(q, vec3(0.3, 0.59, 0.11)); q = max(mix(vec3(lu), q, uSty.y) * uSty.z, 0.0); if (uSty.w > 0.0 && lu > 0.12) q = mix(q, uStyT * min(1.0, 0.35 + lu * 1.7), uSty.w); diffuseColor.rgb = q * q; }
+        #endif
+        gGlow = 0.0; float dist = length(vViewPosition), fine = 1.0 - smoothstep(1.2, 6.0, dist);
         vec4 nA = tri(vBp, 1.7), nB = tri(vBp, 6.5); vec3 b0 = diffuseColor.rgb;
         if (pt == 1.0 || pt == 2.0) {
           if (pt == 2.0) { float c1 = tri(vBp + 3.1, 2.3).r, c2 = tri(vBp * vec3(1.0, 1.35, 1.0) + 7.7, 2.9).g, c3 = tri(vBp + 1.3, 4.1).r;
@@ -476,13 +493,14 @@ function charMaterial(map, nmap) {
         outgoingLight += (diffuseColor.rgb * 0.7 + 0.1) * uRimCol * rim * uRim * 2.2 + diffuseColor.rgb * uRim * 0.1 + diffuseColor.rgb * vec3(0.86, 0.93, 1.0) * uFill * (0.55 + 0.45 * max(dot(normalize(vViewPosition), normal), 0.0)); outgoingLight += diffuseColor.rgb * gGlow * 1.3;
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'char2' + !!nmap;
+  if (style) m.defines.STYLED = 1;
+  m.customProgramCacheKey = () => 'char2' + !!nmap + !!style;
   return m;
 }
 
 export function characterAssets(idx, skin) {
   if (cache.has(idx)) return cache.get(idx);
-  const L = LOOK[idx % LOOK.length], S = { ...L, id: idx, top: skin.top, pants: skin.pants, skin: L.skinCol ?? skin.skin, hair: skin.hair, helmet: L.helmetCol ?? skin.helmet ?? 0x444444, accent: L.accentCol ?? skin.accent };
+  const L = LOOK[(skin.base ?? idx) % LOOK.length], S = { ...L, id: idx, top: skin.top, pants: skin.pants, skin: L.skinCol ?? skin.skin ?? 0xd8a27a, hair: skin.hair ?? 0x2a1a10, helmet: L.helmetCol ?? skin.helmet ?? 0x444444, accent: L.accentCol ?? skin.accent };
   // Stofffarben etwas gedeckter als die knalligen Skin-Farben
   for (const k of ['top', 'pants']) { const c = new THREE.Color(S[k]), h = {}; c.getHSL(h, THREE.SRGBColorSpace); S[k] = c.setHSL(h.h, h.s * 0.72, Math.max(0.115, h.l), THREE.SRGBColorSpace).getHex(); }
   { const c = new THREE.Color(S.skin), h = {}; c.getHSL(h, THREE.SRGBColorSpace); S.skin = c.setHSL(h.h, h.s * 0.85, h.l * 0.93, THREE.SRGBColorSpace).getHex(); }
@@ -496,9 +514,9 @@ export function characterAssets(idx, skin) {
       B.onBody = onPerson(H); backBling(B, S);
     };
     const mk = (q, l) => { const B = new Builder(q); B.person(H, l); extras(B); return B.build(); };
-    const a = { near: mk(1, 0), far: mk(0.4, 1), tiny: mk(0.2, 2), material: charMaterial(H.map, H.nmap), look: S, head: H.head, jx: H.jx, jy: H.jy, lids: [0, H.eye[1] - HEAD_Y, H.eye[2]] };
+    const a = { near: mk(1, 0), far: mk(0.4, 1), tiny: mk(0.2, 2), material: charMaterial(H.map, H.nmap, skin.style), look: S, head: H.head, jx: H.jx, jy: H.jy, lids: [0, H.eye[1] - HEAD_Y, H.eye[2]] };
     UV_WHITE = [0.94, 0.5]; cache.set(idx, a); return a;
   }
   const make = (q) => { const B = new Builder(q); buildBody(B, S); buildHead(B, S); hair(B, S); headgear(B, S); backBling(B, S); if (S.meow) meowOutfit(B, S); return B.build(); };
-  const a = { near: make(1), far: make(0.4), tiny: make(0.2), material: charMaterial(faceTexture(S)), look: S }; cache.set(idx, a); return a;
+  const a = { near: make(1), far: make(0.4), tiny: make(0.2), material: charMaterial(faceTexture(S), null, skin.style), look: S }; cache.set(idx, a); return a;
 }
