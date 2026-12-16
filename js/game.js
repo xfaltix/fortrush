@@ -13,12 +13,13 @@ import { net, send, on } from './net.js';
 import * as SFX from './audio.js';
 
 const PR = 0.4, PH = 1.8;
-const WCODES = ['pickaxe', 'ar', 'scar', 'pump', 'smg', 'pistol', 'sniper', 'zapotron', 'knockback', 'ak47', 'famas'];
+const DIE_T = 0.95; // Dauer der Ausscheide-Animation
+const WCODES = ['pickaxe', 'ar', 'scar', 'pump', 'smg', 'pistol', 'sniper', 'zapotron', 'knockback', 'ak47', 'famas', 'tac', 'bandage', 'medkit', 'minishield', 'shield'];
 const PHASES = ['bus', 'sky', 'glide', 'ground', 'dead'];
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _dir = new THREE.Vector3();
 
 function killVerb(w) {
-  if (w === 'pump') return 'shotgunned';
+  if (w === 'pump' || w === 'tac') return 'shotgunned';
   if (w === 'sniper' || w === 'zapotron') return 'sniped';
   if (w === 'smg') return 'lit up';
   if (w === 'knockback') return 'blasted';
@@ -327,7 +328,7 @@ export class Match {
       e.tpos.set(d.p[0], d.p[1], d.p[2]); e.tyaw = d.y; e.pitch = d.pi;
       if (e.alive) e.phase = PHASES[d.ph] || 'ground';
       e.weapon.type = WCODES[d.w] || 'pickaxe'; e.weapon.rarity = d.r;
-      e.hp = d.hp; e.shield = d.sh; e.building = !!d.b; e.crouch = d.c === 1 || d.c === 2; e.slideNet = d.c === 2; e.mantleNet = d.c === 3; e.speed = d.s; e.emoteId = d.em ? EMOTES[d.em - 1]?.id : null; e.reloadingNet = !!d.rl;
+      e.hp = d.hp; e.shield = d.sh; e.building = !!d.b; e.crouch = d.c === 1 || d.c === 2; e.slideNet = d.c === 2; e.mantleNet = d.c === 3; e.speed = d.s; e.emoteId = d.em ? EMOTES[d.em - 1]?.id : null; e.reloadingNet = d.rl === 1; e.useNet = d.rl === 2;
       if (e.pos.distanceTo(e.tpos) > 12 || e.pos.lengthSq() === 0) e.pos.copy(e.tpos);
     });
     on('bots', (d, peer) => {
@@ -375,7 +376,7 @@ export class Match {
   }
   sendState() {
     const e = this.local;
-    send('st', { p: [+e.pos.x.toFixed(2), +e.pos.y.toFixed(2), +e.pos.z.toFixed(2)], y: +e.yaw.toFixed(3), pi: +e.pitch.toFixed(2), ph: PHASES.indexOf(e.phase), w: WCODES.indexOf(e.weapon.type), r: e.weapon.rarity, hp: Math.round(e.hp), sh: Math.round(e.shield), b: this.buildMode ? 1 : 0, c: e.mantle ? 3 : e.slide ? 2 : e.crouch ? 1 : 0, s: +e.speed.toFixed(1), em: this.emote ? EMOTES.findIndex((x) => x.id === this.emote) + 1 : 0, rl: this.reloading ? 1 : 0 });
+    send('st', { p: [+e.pos.x.toFixed(2), +e.pos.y.toFixed(2), +e.pos.z.toFixed(2)], y: +e.yaw.toFixed(3), pi: +e.pitch.toFixed(2), ph: PHASES.indexOf(e.phase), w: WCODES.indexOf(e.weapon.type), r: e.weapon.rarity, hp: Math.round(e.hp), sh: Math.round(e.shield), b: this.buildMode ? 1 : 0, c: e.mantle ? 3 : e.slide ? 2 : e.crouch ? 1 : 0, s: +e.speed.toFixed(1), em: this.emote ? EMOTES.findIndex((x) => x.id === this.emote) + 1 : 0, rl: this.reloading ? 1 : this.using ? 2 : 0 });
   }
   sendBots() {
     const s = this.bots.map((b, i) => [i, +b.pos.x.toFixed(2), +b.pos.y.toFixed(2), +b.pos.z.toFixed(2), +b.yaw.toFixed(2), +b.pitch.toFixed(2), PHASES.indexOf(b.phase), Math.round(b.hp), Math.round(b.shield), WCODES.indexOf(b.weapon.type), b.weapon.rarity, b.alive ? 1 : 0, +b.speed.toFixed(1), b.building ? 1 : 0, b.emoteId && b.emoteUntil > this.mt ? EMOTES.findIndex((x) => x.id === b.emoteId) + 1 : 0]);
@@ -385,6 +386,8 @@ export class Match {
     _v.set(ox, oy, oz); _v2.set(ex, ey, ez);
     this.tracer(_v, _v2, w === 'zapotron');
     if (!quiet) SFX.sfxShot(w, _v);
+    let who = null, bd = 2.2; for (const e of this.ents.values()) { if (e.isLocal || !e.alive) continue; const d = Math.hypot(e.pos.x - ox, e.pos.z - oz) + Math.abs(e.pos.y + 1.4 - oy) * 0.5; if (d < bd) { bd = d; who = e; } }
+    if (who) who.avatar.recoil = 1;
     this.burst(_v2, 0xddccaa, 3, 3, 0.3);
   }
 
@@ -430,7 +433,7 @@ export class Match {
     const dist = authoritative ? (kp && kp !== v ? Math.round(kp.pos.distanceTo(v.pos)) : 0) : Math.max(0, Math.min(9999, Math.round(+dist0 || 0)));
     if (authoritative) send('kill', { v: vid, k: kid, w, m: dist });
     this.burst(_v.copy(v.pos).setY(v.pos.y + 1), 0x7ad0ff, 18, 6, 0.9);
-    v.avatar.root.visible = false;
+    if (v.avatar.root.visible && !v.isLocal && this.camera.position.distanceTo(v.pos) < 120) v.dieT = DIE_T; else v.avatar.root.visible = false;
     const k = kid ? this.ents.get(kid) : null;
     if (k) k.kills++;
     const verb = killVerb(w);
@@ -868,11 +871,32 @@ export class Match {
   // ---------------- inventory ----------------
   curItem() { return this.inv.sel >= 0 ? this.inv.slots[this.inv.sel] : null; }
   selectSlot(i) {
-    if (this.inv.sel === i && !this.buildMode) return;
+    const inv = this.inv;
+    if (i >= 0 && !inv.slots[i]) { if (this.buildMode) { if (this.editing) this.endEdit(true); this.buildMode = false; } return; } // leere Slots lassen sich nicht ausrüsten
+    if (inv.sel === i && !this.buildMode) return;
     if (this.editing) this.endEdit(true);
-    this.inv.sel = i; this.buildMode = false; this.reloading = null; this.using = null;
+    if (inv.sel !== i) this.prevItem = this.curItem();
+    inv.sel = i; this.buildMode = false; this.stopActions();
     this.fireCd = Math.max(this.fireCd, 0.25);
     SFX.sfxClick();
+  }
+  /** Nachladen, Benutzen und laufenden Feuerstoß abbrechen. */
+  stopActions() { this.reloading = null; this.using = null; this.burstQ = null; this.fireBuf = 0; }
+  /** Der ausgerüstete Gegenstand ist weg: zurück zur letzten Waffe, sonst erste Waffe, sonst Spitzhacke. */
+  fixSelection() {
+    const inv = this.inv;
+    if (inv.sel < 0 || inv.slots[inv.sel]) return;
+    this.stopActions();
+    let i = this.prevItem ? inv.slots.indexOf(this.prevItem) : -1;
+    if (i < 0) i = inv.slots.findIndex((s) => s && s.kind === 'weapon');
+    inv.sel = i; this.fireCd = Math.max(this.fireCd, 0.25);
+  }
+  newItemId() { return `x${this.selfId}_${Date.now().toString(36)}_${this.itemN = (this.itemN || 0) + 1}`; }
+  /** Gegenstand vor die Füße legen; eigene Munition/Materialien werden nicht sofort wieder eingesammelt. */
+  throwItem(item, at = null) {
+    const id = this.newItemId(), p = at || this.scatterPos(this.local.pos, Math.random() * 6, 6);
+    this.dropItems([{ id, ...item, ...p }]);
+    const it = this.items.get(id); if (it) it.dropped = true;
   }
   /** Inventory: move/swap/merge backpack slot i onto slot j. The equipped item stays equipped. */
   moveSlot(i, j) {
@@ -895,7 +919,7 @@ export class Match {
   /** Inventory: sort backpack. mode: 'type' | 'rarity' | 'name'. Equipped item stays equipped. */
   sortSlots(mode = 'type') {
     const inv = this.inv;
-    const held = inv.sel >= 0 ? inv.slots[inv.sel] : null;
+    let held = inv.sel >= 0 ? inv.slots[inv.sel] : null;
     const name = (s) => (s.kind === 'weapon' ? WEAPONS[s.type].name : CONSUMABLES[s.type].name);
     const grp = (s) => (s.kind === 'weapon' ? 0 : CONSUMABLES[s.type].kind === 'shield' ? 1 : 2);
     const cmp = {
@@ -910,7 +934,7 @@ export class Match {
       for (const o of items) {
         if (o === s || o.kind !== 'consumable' || o.type !== s.type || o.qty <= 0 || s.qty <= 0) continue;
         const take = Math.min(CONSUMABLES[s.type].stack - s.qty, o.qty);
-        if (take > 0) { s.qty += take; o.qty -= take; if (this.using && this.using.slot === o) this.using.slot = s; }
+        if (take > 0) { s.qty += take; o.qty -= take; if (o.qty <= 0) { if (held === o) held = s; if (this.using && this.using.slot === o) this.using.slot = s; } }
       }
     }
     const list = items.filter((s) => s.qty > 0 || s.kind === 'weapon').sort(cmp);
@@ -920,50 +944,68 @@ export class Match {
     return true;
   }
   canPickup(it) {
-    if (it.kind === 'weapon') return this.inv.slots.some((s) => !s) || this.inv.sel >= 0;
-    if (it.kind === 'consumable') return this.inv.slots.some((s) => !s || (s.kind === 'consumable' && s.type === it.type && s.qty < CONSUMABLES[s.type].stack)) || this.inv.sel >= 0;
-    return true;
+    const inv = this.inv, held = this.curItem();
+    if (it.kind === 'ammo') return inv.ammo[it.type] < 999;
+    if (it.kind === 'mat') return inv.mats[it.type] < 999;
+    if (inv.slots.some((s) => !s)) return true;
+    if (it.kind === 'consumable') {
+      if (inv.slots.some((s) => s.kind === 'consumable' && s.type === it.type && s.qty < CONSUMABLES[s.type].stack)) return true;
+      return !!held && !(held.kind === 'consumable' && held.type === it.type); // voller Stapel gegen vollen Stapel tauschen bringt nichts
+    }
+    return !!held;
   }
   pickup(it) {
+    if (!this.items.has(it.id)) return;
     const inv = this.inv;
-    const l = this.local;
-    if (it.kind === 'ammo') { inv.ammo[it.type] = Math.min(999, inv.ammo[it.type] + it.qty); }
-    else if (it.kind === 'mat') { inv.mats[it.type] = Math.min(999, inv.mats[it.type] + it.qty); }
-    else {
-      let slot = -1;
-      if (it.kind === 'consumable') {
-        slot = inv.slots.findIndex((s) => s && s.kind === 'consumable' && s.type === it.type && s.qty < CONSUMABLES[s.type].stack);
-        if (slot >= 0) {
-          const s = inv.slots[slot]; const can = CONSUMABLES[s.type].stack - s.qty;
-          const take = Math.min(can, it.qty); s.qty += take;
-          if (take < it.qty) { it.qty -= take; SFX.sfxPickup(); return; }
-          this.takeItem(it); SFX.sfxPickup(); return;
-        }
-      }
-      slot = inv.slots.findIndex((s) => !s);
-      if (slot < 0) {
-        if (inv.sel < 0) { this.hud.toast('Backpack full!'); return; }
-        slot = inv.sel;
-        const old = inv.slots[slot];
-        const p = this.scatterPos(l.pos, Math.random() * 6, 6);
-        this.dropItems([{ id: `x${this.selfId}_${Date.now()}`, ...old, ...p }]);
-      }
-      inv.slots[slot] = { kind: it.kind, type: it.type, rarity: it.rarity, qty: it.qty, mag: it.mag ?? (it.kind === 'weapon' ? WEAPONS[it.type].mag : 0) };
-      if (inv.sel < 0 || inv.sel === slot || !inv.slots[inv.sel]) { if (inv.sel < 0 && it.kind === 'weapon') this.selectSlot(slot); }
+    if (it.kind === 'ammo' || it.kind === 'mat') {
+      const pool = it.kind === 'ammo' ? inv.ammo : inv.mats, take = Math.min(999 - pool[it.type], it.qty);
+      if (take <= 0) return; // voll: liegen lassen
+      pool[it.type] += take;
+      this.takeItem(it);
+      if (it.qty > take) this.leaveRest(it, it.qty - take);
+      SFX.sfxPickup();
+      return;
     }
+    if (it.kind === 'consumable') {
+      const max = CONSUMABLES[it.type].stack; let left = it.qty;
+      // erst angefangene Stapel auffüllen, dann freie Slots benutzen
+      for (const s of inv.slots) if (left > 0 && s && s.kind === 'consumable' && s.type === it.type && s.qty < max) { const n = Math.min(max - s.qty, left); s.qty += n; left -= n; }
+      for (let i = 0; i < inv.slots.length && left > 0; i++) if (!inv.slots[i]) { const n = Math.min(max, left); inv.slots[i] = { kind: it.kind, type: it.type, rarity: it.rarity, qty: n, mag: 0 }; left -= n; }
+      if (left < it.qty) { this.takeItem(it); if (left > 0) this.leaveRest(it, left); SFX.sfxPickup(); return; }
+    }
+    let slot = inv.slots.findIndex((s) => !s);
+    const fresh = { kind: it.kind, type: it.type, rarity: it.rarity, qty: it.qty, mag: it.mag ?? (it.kind === 'weapon' ? WEAPONS[it.type].mag : 0) };
+    if (slot < 0) {
+      if (!this.canPickup(it)) { this.hud.toast(inv.sel < 0 ? 'Backpack full! Select the item you want to swap' : 'Stack is full'); return; }
+      // Rucksack voll: gegen den Gegenstand in der Hand tauschen
+      slot = inv.sel;
+      const old = inv.slots[slot];
+      this.stopActions(); this.fireCd = Math.max(this.fireCd, 0.3);
+      inv.slots[slot] = fresh;
+      this.takeItem(it);
+      this.throwItem({ ...old });
+      SFX.sfxPickup();
+      return;
+    }
+    inv.slots[slot] = fresh;
+    if (inv.sel < 0 && it.kind === 'weapon') { if (this.buildMode || this.editing) inv.sel = slot; else this.selectSlot(slot); }
     this.takeItem(it);
     SFX.sfxPickup();
   }
   takeItem(it) { this.removeItem(it.id); send('take', it.id); }
+  /** Was nicht mehr reinpasst, bleibt für alle sichtbar liegen. */
+  leaveRest(it, qty) { this.dropItems([{ id: this.newItemId(), kind: it.kind, type: it.type, rarity: it.rarity, qty, mag: 0, x: it.x, y: it.y, z: it.z }]); }
   /** Inventory screen: drop (or split in half) the entry 'slot:i' | 'ammo:type' | 'mat:type'. Returns a label or null. */
   dropFromInventory(k, half = false) {
     const inv = this.inv, l = this.local;
     if (!l || !l.alive || this.over) return null;
+    if (l.phase !== 'ground') { this.hud.toast("You can't drop items in the air"); return null; }
     const [t, a] = String(k).split(':');
     let item = null, label = '';
     if (t === 'slot') {
       const i = +a, s = inv.slots[i];
       if (!s) return null;
+      label = s.kind === 'weapon' ? WEAPONS[s.type].name : CONSUMABLES[s.type].name;
       if (half) {
         if (s.kind !== 'consumable' || s.qty < 2) return null;
         const q = Math.floor(s.qty / 2); s.qty -= q;
@@ -971,9 +1013,8 @@ export class Match {
       } else {
         item = { kind: s.kind, type: s.type, rarity: s.rarity, qty: s.qty, mag: s.mag };
         inv.slots[i] = null;
-        if (inv.sel === i) { this.reloading = null; this.using = null; this.selectSlot(-1); }
+        this.fixSelection();
       }
-      label = s.kind === 'weapon' ? WEAPONS[s.type].name : CONSUMABLES[s.type].name;
     } else if (t === 'ammo' || t === 'mat') {
       const pool = t === 'ammo' ? inv.ammo : inv.mats;
       const n = pool[a] | 0, q = half ? Math.floor(n / 2) : n;
@@ -982,9 +1023,34 @@ export class Match {
       item = { kind: t, type: a, rarity: 0, qty: q, mag: 0 };
       label = t === 'mat' ? a : a + ' ammo';
     } else return null;
-    const p = this.scatterPos(l.pos, Math.random() * 6, 6);
-    this.dropItems([{ id: `x${this.selfId}_${Date.now()}_${Math.floor(Math.random() * 1e4)}`, ...item, ...p }]);
+    this.throwItem(item);
     return label;
+  }
+  /** Nachladen und Heilen laufen weiter, auch wenn Inventar oder Karte offen sind. */
+  tickActions(dt) {
+    const inv = this.inv, l = this.local, cur = this.curItem(), R = this.reloading, U = this.using;
+    if (R) {
+      if (R.slot !== cur) this.reloading = null;
+      else if ((R.t -= dt) <= 0) {
+        const W = WEAPONS[cur.type], take = Math.max(0, Math.min(W.shells ? 1 : W.mag - cur.mag, inv.ammo[W.ammo]));
+        cur.mag += take; inv.ammo[W.ammo] -= take;
+        if (W.shells && cur.mag < W.mag && inv.ammo[W.ammo] > 0) { R.t += R.total; SFX.sfxShell(); } else this.reloading = null;
+      }
+    }
+    if (U) {
+      if (U.slot !== cur) this.using = null;
+      else if ((U.t -= dt) <= 0) {
+        const C = CONSUMABLES[cur.type];
+        if (C.kind === 'heal') l.hp = Math.min(C.max, l.hp + C.heal); else l.shield = Math.min(C.max, l.shield + C.shield);
+        this.using = null; SFX.sfxPickup();
+        cur.qty--; if (cur.qty <= 0) { inv.slots[inv.sel] = null; this.fixSelection(); }
+      }
+    }
+  }
+  /** Was die Figur in der Hand hält (auch für die anderen Spieler). */
+  syncHeld() {
+    const cur = this.curItem(), w = this.local.weapon;
+    w.type = cur ? cur.type : 'pickaxe'; w.rarity = cur && cur.kind === 'weapon' ? cur.rarity : 0;
   }
 
   // ---------------- local player update ----------------
@@ -1031,7 +1097,7 @@ export class Match {
     // footsteps
     if (l.onGround && l.speed > 2 && !l.slide && !l.mantle) { this.stepT -= dt * l.speed / 7; if (this.stepT <= 0) { this.stepT = 0.36; SFX.sfxStep(this.surfaceOf(l), null, l.crouch ? 0.5 : 1); } }
 
-    if (this.paused || this.mapOpen || this.invOpen) { if (this.wheel) { this.wheel = null; this.hud.emoteWheel(false); } return; }
+    if (this.paused || this.mapOpen || this.invOpen) { this.aiming = false; B0.showGhost(null); this.tickActions(dt); this.fireCd -= dt; this.syncHeld(); if (this.wheel) { this.wheel = null; this.hud.emoteWheel(false); } return; }
     const keysSlots = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
     // emote wheel: hold the emote key, flick the mouse toward an emote and release (or tap + click / 1-6)
     if (P.has(KB.emote) && !this.wheel && l.onGround) { this.wheel = { x: 0, y: 0, sel: -1, t: 0, sticky: false }; this.hud.emoteWheel(true, -1); SFX.sfxClick(); }
@@ -1111,19 +1177,12 @@ export class Match {
     const wtype = cur && cur.kind === 'weapon' ? cur.type : cur ? null : 'pickaxe';
     this.fireCd -= dt;
     this.aiming = input.rmb && !!wtype && wtype !== 'pickaxe';
-    // reload
-    if (this.reloading) {
-      this.reloading.t -= dt;
-      if (this.reloading.t <= 0) {
-        const s = this.reloading.slot;
-        if (s === cur) { const W = WEAPONS[s.type]; const need = W.mag - s.mag; const take = Math.min(need, inv.ammo[W.ammo]); s.mag += take; inv.ammo[W.ammo] -= take; }
-        this.reloading = null;
-      }
-    }
+    this.fireBuf = input.lmbPressed ? 0.16 : Math.max(0, (this.fireBuf || 0) - dt); // Klick kurz merken: kein verschluckter Schuss
     if (cur && cur.kind === 'weapon') {
       const W = WEAPONS[cur.type];
       if ((P.has(KB.reload) || cur.mag <= 0) && !this.reloading && cur.mag < W.mag && inv.ammo[W.ammo] > 0) {
-        this.reloading = { t: W.reload[cur.rarity], total: W.reload[cur.rarity], slot: cur };
+        const t = W.reload[cur.rarity] / (W.shells ? W.mag : 1); // Schrotpatronen einzeln
+        this.reloading = { t, total: t, slot: cur };
         SFX.sfxReload(cur.type);
       }
       const q = this.burstQ;
@@ -1136,9 +1195,11 @@ export class Match {
           if (--q.left <= 0) this.burstQ = null;
         }
       }
-      const wantFire = W.auto ? input.lmb : input.lmbPressed;
+      const wantFire = W.auto ? input.lmb || this.fireBuf > 0 : this.fireBuf > 0;
+      if (wantFire && W.shells && this.reloading && cur.mag > 0) this.reloading = null; // Nachladen durch Schießen abbrechen
+      if (input.lmbPressed && cur.mag <= 0 && inv.ammo[W.ammo] <= 0) { SFX.sfxDry(); this.hud.toast('Out of ammo'); }
       if (wantFire && this.fireCd <= 0 && !this.burstQ && !this.reloading && cur.mag > 0) {
-        this.fireCd = 1 / W.rof;
+        this.fireCd = 1 / W.rof; this.fireBuf = 0;
         this.shootLocal(cur);
         if (W.burst) this.burstQ = { slot: cur, left: W.burst - 1, t: W.burstDelay, until: mt + 0.5 };
       }
@@ -1156,16 +1217,7 @@ export class Match {
         else { this.using = { slot: cur, t: C.time, total: C.time }; SFX.sfxHeal(); }
       }
     }
-    if (this.using) {
-      this.using.t -= dt;
-      if (this.using.slot !== cur) this.using = null;
-      else if (this.using.t <= 0) {
-        const C = CONSUMABLES[cur.type];
-        if (C.kind === 'heal') l.hp = Math.min(C.max, l.hp + C.heal); else l.shield = Math.min(C.max, l.shield + C.shield);
-        cur.qty--; if (cur.qty <= 0) inv.slots[inv.sel] = null;
-        this.using = null; SFX.sfxPickup();
-      }
-    }
+    this.tickActions(dt);
 
     // interact / pickups
     this.prompt = null;
@@ -1173,7 +1225,8 @@ export class Match {
     for (const it of this.items.values()) {
       const d = Math.hypot(it.x - l.pos.x, it.z - l.pos.z);
       if (Math.abs(it.y - l.pos.y) > 2) continue;
-      if ((it.kind === 'ammo' || it.kind === 'mat') && d < 1.6) { this.pickup(it); continue; }
+      if (it.dropped && d > 2.3) it.dropped = false; // selbst Weggeworfenes erst wieder einsammeln, wenn man weg war
+      if ((it.kind === 'ammo' || it.kind === 'mat') && !it.dropped) { if (d < 1.6) this.pickup(it); continue; }
       if (d < nd) { nd = d; nearest = it; }
     }
     let nearChest = null, cd = 2.6, chestDist = 99;
@@ -1191,7 +1244,7 @@ export class Match {
         if (this.chestOpen.t <= 0) { this.openChest(nearChest); this.chestOpen = null; }
       } else this.chestOpen = null;
     } else if (nearest) {
-      this.prompt = { kind: 'item', item: nearest, full: !this.canPickup(nearest) || (nearest.kind === 'weapon' && !inv.slots.some((s) => !s)) };
+      this.prompt = { kind: 'item', item: nearest, full: !this.canPickup(nearest) || ((nearest.kind === 'weapon' || nearest.kind === 'consumable') && !inv.slots.some((s) => !s || (s.kind === 'consumable' && s.type === nearest.type && s.qty < CONSUMABLES[s.type].stack))) };
       if (P.has(KB.interact)) this.pickup(nearest);
     } else {
       const s = this.sprites.nearby(l.pos);
@@ -1210,9 +1263,7 @@ export class Match {
     } else SFX.setStorm(0);
 
     // equipped weapon for avatar/net
-    l.weapon.type = wtype || (cur ? 'pickaxe' : 'pickaxe');
-    l.weapon.rarity = cur && cur.kind === 'weapon' ? cur.rarity : 0;
-    if (cur && cur.kind === 'consumable') l.weapon.type = 'pickaxe';
+    this.syncHeld();
   }
 
   swingPickaxe(e) {
@@ -1361,7 +1412,7 @@ export class Match {
       b.yaw += angDiff(b.yaw, want) * Math.min(1, dt * (3 + ai.skill * 5));
       b.pitch = Math.atan2(T.pos.y - b.pos.y, d);
       const W = WEAPONS[b.weapon.type];
-      const ideal = b.weapon.type === 'pump' || b.weapon.type === 'knockback' || b.weapon.type === 'pickaxe' ? 3 : W && W.scope ? 45 : 18;
+      const ideal = (W && W.type === 'Shotgun') || b.weapon.type === 'knockback' || b.weapon.type === 'pickaxe' ? 3 : W && W.scope ? 45 : 18;
       const fx = dx / (d || 1), fz = dz / (d || 1);
       const k = d > ideal + 4 ? 1 : d < ideal - 4 ? -0.6 : 0;
       if (ai.strafeT <= 0) { ai.strafeT = 0.6 + Math.random() * 1.2; ai.strafe = Math.random() < 0.5 ? 1 : -1; if (Math.random() < 0.25) jump = true; }
@@ -1477,6 +1528,7 @@ export class Match {
     const cam = this.camera.position;
     for (const e of this.ents.values()) {
       const a = e.avatar;
+      if (!e.alive && e.dieT > 0) { e.dieT -= dt; a.root.visible = e.dieT > 0; a.die(dt, 1 - e.dieT / DIE_T); continue; }
       if (!e.alive || e.phase === 'bus') { a.root.visible = false; continue; }
       if (e.isLocal) {
         a.root.visible = !(this.aiming && this.curItem() && WEAPONS[this.curItem().type]?.scope);
@@ -1493,7 +1545,7 @@ export class Match {
       }
       a.setWeapon(e.weapon.type, e.weapon.rarity);
       if (!e.isLocal && (e.emoteId || null) !== (a.netEmote || null)) { a.netEmote = e.emoteId || null; if (e.emoteId) a.playEmote(e.emoteId); else a.stopEmote(); }
-      a.update(dt, { speed: e.speed, air: e.isLocal || (e.isBot && this.isHost) ? !e.onGround && e.phase === 'ground' : e.phase === 'ground' && e.tpos && e.tpos.y - this.world.groundAt(e.tpos.x, e.tpos.z, e.tpos.y + 0.5, 0.6) > 0.6, phase: e.phase, pitch: e.pitch, crouch: e.crouch, slide: !!(e.slide || e.slideNet), mantle: !!(e.mantle || e.mantleNet), building: e.isLocal ? this.buildMode || !!this.editing : e.building, dive: e.dive, reload: e.isLocal ? !!this.reloading : !!e.reloadingNet });
+      a.update(dt, { speed: e.speed, air: e.isLocal || (e.isBot && this.isHost) ? !e.onGround && e.phase === 'ground' : e.phase === 'ground' && e.tpos && e.tpos.y - this.world.groundAt(e.tpos.x, e.tpos.z, e.tpos.y + 0.5, 0.6) > 0.6, phase: e.phase, pitch: e.pitch, crouch: e.crouch, slide: !!(e.slide || e.slideNet), mantle: !!(e.mantle || e.mantleNet), building: e.isLocal ? this.buildMode || !!this.editing : e.building, dive: e.dive, reload: e.isLocal ? !!this.reloading : !!e.reloadingNet, use: e.isLocal ? !!this.using : !!e.useNet, aim: e.isLocal && this.aiming });
     }
   }
 

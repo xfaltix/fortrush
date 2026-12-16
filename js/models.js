@@ -93,7 +93,8 @@ function mergeGun(g) {
     let q = m.geometry.clone(); q = q.index ? q.toNonIndexed() : q; for (const n of Object.keys(q.attributes)) if (!['position', 'normal'].includes(n)) q.deleteAttribute(n);
     q.applyMatrix4(m.matrixWorld.clone().premultiply(inv)); q.clearGroups(); const c = m.material.color, n = q.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); geos.push(q);
   }
-  const geo = mergeGeometries(geos), n = geo.attributes.normal; for (let i = 0; i < n.count; i++) if (!(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 1e-4)) n.setXYZ(i, 0, 1, 0);
+  const geo = mergeGeometries(geos), n = geo.attributes.normal; geo.userData.keep = true; // wird von allen Kopien der Waffe geteilt: nie freigeben
+  for (let i = 0; i < n.count; i++) if (!(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 1e-4)) n.setXYZ(i, 0, 1, 0);
   return { geo, keep, scale: g.scale.x };
 }
 export function makeWeaponModel(type, rarity = 0) {
@@ -188,6 +189,22 @@ function buildWeapon(type, rarity = 0) {
     tb(0.05, 0.05, 0.025, rc, g, -0.43, 0.0);
     tb(0.034, 0.034, 0.03, dark, g, -0.8, 0.065);
     bx(0.01, 0.025, 0.01, rc, g, 0, 0.115, -0.78);
+  } else if (type === 'tac') {
+    // Tactical Shotgun: Gehäuse, belüfteter Laufmantel, Röhrenmagazin, Pistolengriff, Patronenhalter
+    const BK = 0x23262b, GR = 0x3b4047, ST = 0x6f767e, SH = 0xb5322a, BR = 0xc9a14a;
+    pr([[0.17, -0.005], [0.17, 0.075], [0.12, 0.112], [-0.17, 0.112], [-0.19, 0.09], [-0.19, 0.0], [-0.05, -0.02], [0.1, -0.02]], 0.068, GR, g);
+    bx(0.072, 0.034, 0.1, ST, g, 0, 0.072, -0.06); bx(0.03, 0.016, 0.03, ST, g, 0.045, 0.074, -0.02); // Auswurf + Ladehebel
+    bx(0.03, 0.016, 0.3, BK, g, 0, 0.12, -0.02); for (let i = 0; i < 7; i++) bx(0.036, 0.009, 0.02, BK, g, 0, 0.13, 0.1 - i * 0.04);
+    bx(0.07, 0.014, 0.17, rc, g, 0, 0.022, -0.085);
+    tb(0.021, 0.021, 0.74, BK, g, -0.54, 0.078); tb(0.029, 0.026, 0.06, ST, g, -0.92, 0.078);
+    tb(0.034, 0.034, 0.46, GR, g, -0.43, 0.082); for (let i = 0; i < 7; i++) for (const x of [-0.033, 0.033]) bx(0.008, 0.016, 0.036, 0x0e1013, g, x, 0.086, -0.27 - i * 0.055);
+    tb(0.023, 0.023, 0.6, BK, g, -0.47, 0.012); tb(0.027, 0.027, 0.04, ST, g, -0.77, 0.012); bx(0.03, 0.095, 0.024, ST, g, 0, 0.045, -0.7);
+    pr([[-0.22, -0.03], [-0.22, 0.04], [-0.47, 0.036], [-0.48, -0.016], [-0.44, -0.034]], 0.076, BK, g); for (let i = 0; i < 6; i++) bx(0.081, 0.05, 0.01, GR, g, 0, 0.004, -0.255 - i * 0.034);
+    bx(0.01, 0.036, 0.012, BK, g, 0, 0.114, -0.86); bx(0.008, 0.01, 0.008, rc, g, 0, 0.136, -0.86);
+    for (let i = 0; i < 5; i++) { const z = 0.1 - i * 0.034; put(new THREE.CylinderGeometry(0.0115, 0.0115, 0.056, 10), SH, g, -0.047, 0.058, z); put(new THREE.CylinderGeometry(0.0125, 0.0125, 0.016, 10), BR, g, -0.047, 0.024, z); } bx(0.008, 0.02, 0.18, BK, g, -0.056, 0.05, 0.032);
+    pr([[0.02, -0.015], [0.095, -0.015], [0.145, -0.17], [0.075, -0.185]], 0.046, BK, g); for (let i = 0; i < 3; i++) bx(0.05, 0.01, 0.05, GR, g, 0, -0.07 - i * 0.034, 0.083 + i * 0.011, 0.3);
+    pr([[-0.07, -0.015], [-0.08, -0.07], [0.02, -0.075], [0.035, -0.015]], 0.014, BK, g, 0, [[-0.058, -0.022], [-0.064, -0.06], [0.012, -0.064], [0.022, -0.022]]); bx(0.01, 0.034, 0.01, ST, g, 0, -0.036, -0.015, 0.25);
+    pr([[0.16, 0.07], [0.3, 0.06], [0.5, 0.058], [0.52, -0.09], [0.46, -0.105], [0.3, -0.02], [0.16, 0.0]], 0.052, BK, g); bx(0.058, 0.168, 0.026, 0x15171a, g, 0, -0.02, 0.522, -0.1); bx(0.056, 0.016, 0.12, GR, g, 0, 0.05, 0.39);
   } else if (type === 'smg') {
     pr([[0.15, 0.0], [0.15, 0.12], [-0.25, 0.12], [-0.25, 0.0]], 0.07, dark, g);
     bx(0.035, 0.025, 0.4, G2, g, 0, 0.135, -0.05);

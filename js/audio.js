@@ -5,18 +5,26 @@ export const audioSettings = { master: 0.5, music: 0.5 };
 // Pegel: Die Samples sind sehr heiß gemastert (Peaks bei 0 dB) → SFX-Bus deutlich absenken,
 // dahinter ein Kompressor/Limiter, damit viele gleichzeitige Schüsse nicht clippen.
 const SFX_LEVEL = 0.38;
-const MAX_VOICES = 20;
-let activeVoices = 0;
+const MAX_VOICES = 26;   // Grenze nur für Sounds anderer Spieler / der Umgebung
+const voices = [];       // laufende Stimmen: { src, g, vol, own }
+let ownBus = null, ownMaster = null; // eigener Weg für die Sounds des Spielers (wird nicht vom Limiter weggedrückt)
 const lastPlayed = {};
 
 export function initAudio() {
-  if (ctx) { ctx.resume(); return; }
+  if (ctx) { wake(); return; }
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
   master = ctx.createGain(); master.gain.value = audioSettings.master;
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = -16; limiter.knee.value = 10; limiter.ratio.value = 12; limiter.attack.value = 0.002; limiter.release.value = 0.18;
   master.connect(limiter); limiter.connect(ctx.destination);
   sfxBus = ctx.createGain(); sfxBus.gain.value = SFX_LEVEL; sfxBus.connect(master);
+  ownMaster = ctx.createGain(); ownMaster.gain.value = audioSettings.master;
+  const lim2 = ctx.createDynamicsCompressor(); lim2.threshold.value = -6; lim2.knee.value = 4; lim2.ratio.value = 10; lim2.attack.value = 0.001; lim2.release.value = 0.06;
+  ownBus = ctx.createGain(); ownBus.gain.value = SFX_LEVEL; ownBus.connect(ownMaster); ownMaster.connect(lim2); lim2.connect(ctx.destination);
+  // Browser pausieren den Ton z. B. nach Tab-Wechsel: bei der nächsten Gelegenheit wieder aufwecken
+  ctx.onstatechange = () => { if (!document.hidden) wake(); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  for (const ev of ['pointerdown', 'keydown', 'focus']) window.addEventListener(ev, wake, { passive: true });
   musicBus = ctx.createGain(); musicBus.gain.value = audioSettings.music * 0.35; musicBus.connect(master);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
@@ -29,6 +37,7 @@ export function initAudio() {
   chestGain = ctx.createGain(); chestGain.gain.value = 0; chestGain.connect(sfxBus);
   for (const f of [880, 1320, 1760]) { const o = ctx.createOscillator(); o.frequency.value = f; o.type = 'sine'; const g = ctx.createGain(); g.gain.value = 0.05; o.connect(g).connect(chestGain); o.start(); const lfo = ctx.createOscillator(); lfo.frequency.value = 3 + f / 1000; const lg = ctx.createGain(); lg.gain.value = 0.04; lfo.connect(lg).connect(g.gain); lfo.start(); }
 }
+function wake() { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); }
 function loopNoise(freq, vol, type = 'bandpass') {
   const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
   const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = 0.6;
@@ -36,7 +45,7 @@ function loopNoise(freq, vol, type = 'bandpass') {
   src.connect(f).connect(g).connect(sfxBus); src.start();
   return g;
 }
-export function setMasterVolume(v) { audioSettings.master = v; if (master) master.gain.value = v; }
+export function setMasterVolume(v) { audioSettings.master = v; if (master) { master.gain.value = v; ownMaster.gain.value = v; } }
 export function setMusicVolume(v) { audioSettings.music = v; if (musicBus) musicBus.gain.value = v * 0.35; }
 
 function env(g, t, a, peak, dec) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); }
@@ -88,10 +97,21 @@ function loadSamples() {
       const file = n > 1 ? name + i : name;
       fetch(base + file + '.mp3').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
         .then((ab) => ctx.decodeAudioData(ab))
-        .then((buf) => { (buffers[name] = buffers[name] || [])[i] = buf; })
+        .then((buf) => { trim(buf); (buffers[name] = buffers[name] || [])[i] = buf; })
         .catch(() => { /* keep procedural fallback */ });
     }
   }
+}
+// Stille am Anfang (bei manchen Waffen über 0,2 s!) und am Ende einer Aufnahme überspringen
+const trimmed = new WeakMap();
+function trim(buf) {
+  const d = buf.getChannelData(0), n = d.length; let peak = 0;
+  for (let i = 0; i < n; i += 4) { const v = Math.abs(d[i]); if (v > peak) peak = v; }
+  let a = 0, b = n - 1;
+  while (a < n && Math.abs(d[a]) < peak * 0.025) a++;
+  while (b > a && Math.abs(d[b]) < peak * 0.012) b--;
+  const start = Math.max(0, a / buf.sampleRate - 0.003);
+  trimmed.set(buf, { start, dur: Math.min(buf.duration - start, b / buf.sampleRate - start + 0.04) });
 }
 function buildReverb() {
   // procedural outdoor-ish impulse response: short early reflections + 2.2 s diffuse tail
@@ -129,12 +149,10 @@ const distTo = (p) => Math.hypot(p.x - L.x, p.y - L.y, p.z - L.z);
  */
 function play(name, o = {}) {
   if (!ctx) return true;
+  const own = !o.pos; // eigene Sounds: nie wegen zu vieler Stimmen verwerfen
+  if (ctx.state !== 'running') { wake(); if (!own) return true; }
   const buf = pick(name);
   if (!buf) return false;
-  // zu viele gleichzeitige / identische Sounds (z. B. 30 Bots feuern) → verwerfen statt übersteuern
-  const nowMs = performance.now();
-  if (!o.delay && (activeVoices >= MAX_VOICES || nowMs - (lastPlayed[name] || 0) < 25)) return true;
-  lastPlayed[name] = nowMs;
   let vol = o.vol ?? 1, d = 0;
   if (o.pos) {
     d = distTo(o.pos);
@@ -145,6 +163,20 @@ function play(name, o = {}) {
     const edge = 1 - Math.pow(d / max, 2);
     vol *= Math.pow(inv, 0.85) * edge;
     if (vol < 0.004) return true;
+  }
+  // derselbe Sound an derselben Stelle im selben Moment → nur einmal abspielen (eigene Schüsse immer)
+  const nowMs = performance.now();
+  if (!o.delay && !o.shot) {
+    const key = own ? name : name + Math.round(o.pos.x / 3) + '_' + Math.round(o.pos.z / 3);
+    if (nowMs - (lastPlayed[key] || 0) < 25) return true;
+    lastPlayed[key] = nowMs;
+  }
+  if (!own && voices.length >= MAX_VOICES) {
+    // voll: die leiseste fremde Stimme ausblenden, aber nur, wenn der neue Sound lauter ist
+    let q = null; for (const v of voices) if (!v.own && (!q || v.vol < q.vol)) q = v;
+    if (!q || q.vol >= vol) return true;
+    voices.splice(voices.indexOf(q), 1);
+    q.g.gain.setTargetAtTime(0, ctx.currentTime, 0.01); try { q.src.stop(ctx.currentTime + 0.06); } catch (e) { /* schon beendet */ }
   }
   const t = ctx.currentTime + (o.delay || 0) + (o.pos && d > 25 ? d / 343 : 0); // speed of sound
   const src = ctx.createBufferSource(); src.buffer = buf;
@@ -160,11 +192,13 @@ function play(name, o = {}) {
     if (pan.positionX) { pan.positionX.value = o.pos.x; pan.positionY.value = o.pos.y; pan.positionZ.value = o.pos.z; } else pan.setPosition(o.pos.x, o.pos.y, o.pos.z);
     node.connect(pan); node = pan;
   }
-  node.connect(g).connect(sfxBus);
+  node.connect(g).connect(own ? ownBus : sfxBus);
   const verb = (o.verb ?? 0) * (o.pos ? Math.min(1, 0.35 + d / 80) : 1);
   if (reverbIn && verb > 0.01) { const vg = ctx.createGain(); vg.gain.value = vol * verb; node.connect(vg).connect(reverbIn); }
-  src.start(t);
-  activeVoices++; src.onended = () => { activeVoices = Math.max(0, activeVoices - 1); };
+  const cut = trimmed.get(buf);
+  if (cut) src.start(t, cut.start, cut.dur); else src.start(t);
+  const voice = { src, g, vol, own };
+  voices.push(voice); src.onended = () => { const i = voices.indexOf(voice); if (i >= 0) voices.splice(i, 1); };
   return true;
 }
 
@@ -173,14 +207,17 @@ const GUN = {
   ar: ['ar', 'far_rifle', 260, 0.75], scar: ['scar', 'far_rifle', 260, 0.75],
   smg: ['smg', 'far_pistol', 170, 0.6], pistol: ['pistol', 'far_pistol', 150, 0.6],
   pump: ['pump', 'far_shotgun', 180, 0.85], sniper: ['sniper', 'far_sniper', 520, 0.9], zapotron: ['sniper', 'far_sniper', 320, 0.7],
+  tac: ['pump', 'far_shotgun', 180, 0.8],
   knockback: ['knockback', 'far_shotgun', 180, 0.85], ak47: ['ak47', 'far_rifle', 280, 0.8], famas: ['famas', 'far_rifle', 260, 0.75],
 };
+const RATE = { zapotron: 1.35, tac: 1.24 };
 /** Gunshot. pos = shooter position (omit for the local player). */
 export function sfxShot(type, pos = null) {
   if (typeof pos === 'number') pos = null; // legacy signature
   const g = GUN[type] || GUN.ar;
   if (!pos) {
-    const ok = play(g[0], { vol: g[3], verb: 0.35, rate: type === 'zapotron' ? 1.35 : 1 });
+    const ok = play(g[0], { vol: g[3], verb: 0.35, shot: true, rate: RATE[type] || 1 });
+    if (type === 'tac' && ok) { noiseHit(0.16, 3200, 0.04, 'bandpass', 2.5, 0.07); noiseHit(0.12, 2100, 0.05, 'bandpass', 2.5, 0.13); } // Verschluss
     if (type === 'pump' && ok) play('pump_cock', { vol: 0.5, delay: 0.38, jitter: false });
     if (ok) return;
     return procShot(type, 1);
@@ -189,13 +226,13 @@ export function sfxShot(type, pos = null) {
   if (d > g[2]) return;
   // blend from the close recording to the mid-distance recording
   const far = d > 45;
-  const ok = play(far ? g[1] : g[0], { pos, vol: g[3] * (far ? 1.0 : 0.9), max: g[2], ref: 4, verb: 0.6, air: 110 });
+  const ok = play(far ? g[1] : g[0], { pos, vol: g[3] * (far ? 1.0 : 0.9), max: g[2], ref: 4, verb: 0.6, air: 110, rate: RATE[type] || 1 });
   if (!ok) procShot(type, 1 / (1 + d * 0.06) * Math.max(0, 1 - d / g[2]));
 }
 function procShot(type, v) {
   v *= 0.9;
   if (v < 0.01) return;
-  if (type === 'pump' || type === 'knockback') { noiseHit(v, 1400, 0.35); tone(70, v * 0.8, 0.25, 'sine', 0, 0.5); }
+  if (type === 'pump' || type === 'tac' || type === 'knockback') { noiseHit(v, 1400, 0.35); tone(70, v * 0.8, 0.25, 'sine', 0, 0.5); }
   else if (type === 'sniper') { noiseHit(v, 2200, 0.6); tone(90, v, 0.4, 'triangle', 0, 0.4); }
   else if (type === 'zapotron') { tone(1400, v * 0.5, 0.5, 'sawtooth', 0, 0.2); noiseHit(v * 0.6, 3000, 0.4, 'bandpass', 2); }
   else if (type === 'smg') { noiseHit(v * 0.7, 2600, 0.09); tone(160, v * 0.3, 0.06, 'square', 0, 0.6); }
@@ -234,7 +271,12 @@ export function sfxSlide() { noiseHit(0.32, 900, 0.7, 'bandpass', 0.7); noiseHit
 /** Mantle: hands grab ledge + pull up */
 export function sfxMantle() { play('step_wood', { vol: 0.5, rate: 1.25 }); noiseHit(0.12, 1800, 0.18, 'bandpass', 1.2, 0.05); play('swing', { vol: 0.18, rate: 0.7 }); }
 export function sfxLand(pos = null) { play('step_' + 'wood', { pos, vol: pos ? 0.8 : 0.45, rate: 0.7, max: 30 }); }
+/** Abzug ohne Munition */
+export function sfxDry() { noiseHit(0.22, 3400, 0.025, 'bandpass', 3); tone(950, 0.07, 0.03, 'square'); }
+/** eine Schrotpatrone nachladen */
+export function sfxShell() { noiseHit(0.26, 1500, 0.05, 'bandpass', 2.2); noiseHit(0.3, 2900, 0.045, 'bandpass', 3, 0.085); tone(230, 0.12, 0.05, 'triangle', 0.085); }
 export function sfxReload(type = 'ar') {
+  if (type === 'tac') { noiseHit(0.2, 1200, 0.06, 'bandpass', 2); return; } // Patronen klicken einzeln (sfxShell)
   const n = type === 'pump' ? 'pump_cock' : type === 'pistol' || type === 'smg' || type === 'knockback' ? 'reload_pistol' : 'reload_ar';
   if (!play(n, { vol: 0.55, jitter: false })) { tone(400, 0.1, 0.05, 'square'); tone(300, 0.1, 0.05, 'square', 0.25); tone(500, 0.1, 0.05, 'square', 0.6); }
 }

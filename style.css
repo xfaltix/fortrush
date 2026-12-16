@@ -498,7 +498,13 @@ p.small { font-size: 13px; opacity: .8; }
 #lobby.xmas .lb-bottom { background: rgba(20,45,35,.88); }
 
 /* ---------- Inventar: Drag&Drop + Sortieren ---------- */
-.inv-tile[draggable="true"] { cursor: grab; }
+.inv-tile[data-drag] { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.inv-ghost { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; display: none; filter: drop-shadow(0 10px 16px rgba(0,0,0,.6)); }
+.inv-ghost.on { display: block; }
+.inv-ghost .inv-tile.dragging { opacity: 1; }
+.inv-ghost.out .inv-tile { border-color: #ff5a4a; box-shadow: 0 0 16px rgba(255,90,74,.8); }
+.inv-tile .t-key { position: absolute; left: 3px; top: 2px; font: 700 11px/1.2 var(--font); color: rgba(255,255,255,.85); text-shadow: 0 1px 2px #000; pointer-events: none; }
+.inv-tile .cnt em { font-style: normal; font-size: .78em; opacity: .8; }
 .inv-tile.dragging { opacity: .35; }
 .inv-tile.dragover { outline: 2px dashed #3cd6ff; outline-offset: 1px; filter: brightness(1.3); }
 .inv-tile.empty.dragover { background: rgba(60,214,255,.18); border-color: #3cd6ff; }

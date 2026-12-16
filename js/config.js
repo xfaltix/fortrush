@@ -34,6 +34,7 @@ export const WEAPONS = {
   ar: { name: 'Assault Rifle', kind: 'gun', type: 'Assault Rifle', ammo: 'medium', dmg: [37, 39, 41, 44, 46], rof: 6.5, mag: 40, reload: [1.9, 1.8, 1.7, 1.65, 1.6], spread: 0.016, aimSpread: 0.004, range: 350, auto: true, head: 1.75 },
   scar: { name: 'Striker Rifle', kind: 'gun', type: 'Assault Rifle', ammo: 'medium', dmg: [41, 42, 43, 45, 47], rof: 6.5, mag: 40, reload: [1.6, 1.55, 1.5, 1.45, 1.4], spread: 0.013, aimSpread: 0.003, range: 350, auto: true, head: 1.75 },
   pump: { name: 'Pump Shotgun', kind: 'gun', type: 'Shotgun', ammo: 'shells', dmg: [100, 108, 115, 122, 130], rof: 1.0, mag: 8, reload: [3.2, 3.1, 2.9, 2.8, 2.6], spread: 0.06, aimSpread: 0.045, range: 55, pellets: 10, auto: false, head: 2.0 },
+  tac: { name: 'Tactical Shotgun', kind: 'gun', type: 'Shotgun', ammo: 'shells', dmg: [67, 70, 74, 78, 82], rof: 1.6, mag: 8, reload: [4.6, 4.4, 4.2, 4.0, 3.8], shells: true, spread: 0.07, aimSpread: 0.052, range: 50, pellets: 10, auto: true, head: 1.75, kick: 0.6 },
   smg: { name: 'Tactical SMG', kind: 'gun', type: 'SMG', ammo: 'light', dmg: [21, 22, 24, 25, 26], rof: 13, mag: 45, reload: [1.6, 1.5, 1.45, 1.4, 1.3], spread: 0.028, aimSpread: 0.016, range: 150, auto: true, head: 1.75 },
   pistol: { name: 'Pistol', kind: 'gun', type: 'Pistol', ammo: 'light', dmg: [30, 31, 33, 34, 36], rof: 8, mag: 24, reload: [1.0, 0.95, 0.9, 0.9, 0.85], spread: 0.018, aimSpread: 0.006, range: 180, auto: false, head: 2.0 },
   sniper: { name: 'Bolt-Action Sniper', kind: 'gun', type: 'Sniper Rifle', ammo: 'heavy', dmg: [125, 132, 138, 145, 152], rof: 0.55, mag: 3, reload: [2.2, 2.1, 2.0, 1.95, 1.9], spread: 0.04, aimSpread: 0.0, range: 900, auto: false, head: 2.5, scope: true },
@@ -45,7 +46,7 @@ export const WEAPONS = {
 export const RARITY_WEIGHT = [30, 28, 20, 8, 2];
 // Weapons that can drop with rarity range [min,max]
 export const LOOT_WEAPONS = [
-  ['ar', 0, 2, 6], ['scar', 3, 4, 1.4], ['pump', 1, 2, 5], ['smg', 0, 2, 4], ['pistol', 0, 2, 4], ['sniper', 2, 4, 1.6], ['zapotron', 4, 4, 0.06], ['knockback', 0, 1, 2], ['ak47', 2, 4, 2.2], ['famas', 0, 4, 3],
+  ['ar', 0, 2, 6], ['scar', 3, 4, 1.4], ['pump', 1, 2, 5], ['tac', 0, 2, 5], ['smg', 0, 2, 4], ['pistol', 0, 2, 4], ['sniper', 2, 4, 1.6], ['zapotron', 4, 4, 0.06], ['knockback', 0, 1, 2], ['ak47', 2, 4, 2.2], ['famas', 0, 4, 3],
 ];
 
 export const CONSUMABLES = {

@@ -255,7 +255,7 @@ export class HUD {
     const ch = $('#crosshair', this.el);
     this.kickV = Math.max(0, this.kickV - dt * 4);
     const wt = cur && cur.kind === 'weapon' ? cur.type : 'none';
-    ch.dataset.w = m.buildMode || m.editing ? 'build' : wt === 'pump' ? 'pump' : wt;
+    ch.dataset.w = m.buildMode || m.editing ? 'build' : wt === 'pump' || wt === 'tac' ? 'pump' : wt;
     const spread = 8 + (l.speed > 1 ? 8 : 0) + (!l.onGround ? 10 : 0) + this.kickV * 14 - (m.aiming ? 5 : 0);
     ch.style.setProperty('--sp', Math.max(3, spread) + 'px');
     // progress ring
