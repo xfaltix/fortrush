@@ -223,6 +223,8 @@ export class Match {
     const num = (v) => (Number.isFinite(+v) ? +v : 0);
     d = { ...d, qty: Math.max(0, Math.min(9999, num(d.qty) | 0)), rarity: Math.max(0, Math.min(RARITY.length - 1, num(d.rarity) | 0)), x: num(d.x), y: num(d.y), z: num(d.z) };
     if (d.mag !== undefined) d.mag = Math.max(0, num(d.mag) | 0);
+    const wl = this.world.waterLevelAt(d.x, d.z) + 0.15; // weapons / loot never sink below the water surface
+    if (d.y < wl) d.y = wl;
     const it = { ...d, mesh: null, bob: Math.random() * 6 };
     this.items.set(d.id, it);
     return it;
