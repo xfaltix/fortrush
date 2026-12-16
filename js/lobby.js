@@ -7,10 +7,9 @@ import { ICON } from './icons.js';
 import * as ACC from './account.js';
 import * as SFX from './audio.js';
 import { esc } from './game.js';
-import { pairTeams } from './duo.js';
+import { makeTeams, MODES, okMode } from './duo.js';
 import { LobbyScene } from './lobbyscene.js';
 import { RANKED, renderBoard } from './ranked.js';
-const MODE_NAMES = { solo: 'SOLO', duos: 'DUOS', rebirth: 'REBIRTH' }, okMode = (m) => (Object.hasOwn(MODE_NAMES, m) ? m : 'solo');
 import { CHALLENGES, CHALLENGE_XP, progress } from './challenges.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -33,7 +32,7 @@ export class Lobby {
     this.el = $('#lobby');
     this.profile = { name: 'Player' + Math.floor(1000 + Math.random() * 9000), skin: 0, level: 1, xp: 0, wins: 0, matches: 0, kills: 0 };
     this.code = '';
-    this.mode = 'solo'; this.modeT = 0; this.fill = true; this.partner = ''; // partner = Name des Wunschpartners (eingeladener Freund)
+    this.mode = 'solo'; this.modeT = 0; this.fill = true; this.partners = []; // Namen der eingeladenen Freunde
     this.queued = false;
     this.peers = new Map();
     this.xmas = isChristmas();
@@ -135,7 +134,7 @@ export class Lobby {
       </div>
       <div class="lb-name" id="lb-name"><div class="nm"><span class="sq"></span>${ICON.crown}<b id="lb-pname"></b><span class="spk">${ICON.speaker}</span></div><div class="ready" id="lb-ready">Not Ready</div></div>
       <div class="plus-slot">+</div><div class="plus-slot">+</div><div class="plus-slot">+</div>
-      <div class="lb-mate" id="lb-mate"><b></b><small></small></div>
+      <div class="lb-mate" id="lb-mate0"><b></b><small></small></div><div class="lb-mate" id="lb-mate1"><b></b><small></small></div>
       <button class="friends-btn">Win More With Friends</button>
       <div class="lb-mode">
         <div class="newmode">New Mode Available!</div>
@@ -339,7 +338,7 @@ export class Lobby {
       if (!d || typeof d !== 'object') return;
       const now = performance.now(), prev = this.peers.get(peer), q = d.q ? 1 : 0;
       // qSince = wann DIESER Client den Peer zum ersten Mal als "in der Warteschlange" gesehen hat (lokale Uhr, unabhängig von der Uhr des anderen)
-      this.peers.set(peer, { ...d, m: okMode(d.m), nf: d.nf ? 1 : 0, w: String(d.w || '').slice(0, 16), q, qSince: q ? (prev && prev.q ? prev.qSince : now) : 0, name: String(d.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+d.skin || 0) | 0)), seen: now });
+      this.peers.set(peer, { ...d, m: okMode(d.m), nf: d.nf ? 1 : 0, w: String(d.w || '').slice(0, 80), q, qSince: q ? (prev && prev.q ? prev.qSince : now) : 0, name: String(d.name || 'Player').slice(0, 16), skin: Math.max(0, Math.min(SKINS.length - 1, (+d.skin || 0) | 0)), seen: now });
       const mt = Math.min(+d.mt || 0, Date.now() + 60000);
       if (this.code && mt > this.modeT) { const m = okMode(d.m); if (m !== this.mode) this.setMode(m, this.fill, mt); else this.modeT = mt; }
     });
@@ -355,10 +354,10 @@ export class Lobby {
   setMode(mode, fill = this.fill, t = Date.now()) {
     const changed = mode !== this.mode;
     this.mode = mode; this.fill = fill; this.modeT = t;
-    $('#lb-modename', this.el).textContent = MODE_NAMES[mode];
+    const nm = $('#lb-modename', this.el); nm.textContent = MODES[mode].name; nm.classList.toggle('long', MODES[mode].name.length > 8);
     if (changed && this.queued) this.cancelQueue(); else this.hello();
   }
-  want() { return this.mode === 'duos' && this.code ? this.partner : ''; }
+  want() { return this.code ? this.partners.join('|') : ''; }
   hello() { send('hi', { name: this.profile.name, skin: this.profile.skin, q: this.queued ? 1 : 0, qt: this.qt || 0, m: this.mode, mt: this.modeT, nf: this.fill ? 0 : 1, w: this.want() }); this.updateNetText(); }
   updateNetText(ok = !!net.room) {
     const el = $('#lb-net', this.el); if (!el) return;
@@ -403,11 +402,11 @@ export class Lobby {
     const idle = this.code ? [...this.peers.values()].filter((p) => !p.q && now - p.seen < 4000).length : 0;
     if (idle) left = Math.max(left, CUSTOM_WAIT - (now - earliest) / 1000);
     const humans = Math.min(list.length, MAX_PLAYERS);
-    $('#lb-mm', this.el).innerHTML = `<b>Matchmaking ${{ solo: 'Solo', duos: 'Duos', rebirth: 'Rebirth' }[this.mode]}…</b> Players found: <b>${humans}</b> / ${MAX_PLAYERS}<br><small>${idle ? `Waiting for ${idle} friend(s) to press PLAY · ` : ''}Bots fill ${MAX_PLAYERS - humans} slots in ${Math.ceil(left)}s</small>`;
+    $('#lb-mm', this.el).innerHTML = `<b>Matchmaking ${MODES[this.mode].title}…</b> Players found: <b>${humans}</b> / ${MAX_PLAYERS}<br><small>${idle ? `Waiting for ${idle} friend(s) to press PLAY · ` : ''}Bots fill ${MAX_PLAYERS - humans} slots in ${Math.ceil(left)}s</small>`;
     const leader = list[0].id === net.selfId;
     if (leader && (left <= 0 || list.length >= MAX_PLAYERS)) {
-      const duos = this.mode === 'duos', cut = list.slice(0, MAX_PLAYERS);
-      const roster = duos ? pairTeams(cut, !!this.code).map(({ id, name, skin, team, nf }) => ({ id, name, skin, team, nf })) : cut.map(({ id, name, skin }) => ({ id, name, skin }));
+      const size = MODES[this.mode].team, cut = list.slice(0, MAX_PLAYERS);
+      const roster = size > 1 ? makeTeams(cut, !!this.code, size).map(({ id, name, skin, team, nf }) => ({ id, name, skin, team, nf })) : cut.map(({ id, name, skin }) => ({ id, name, skin }));
       const d = { matchId: Math.random().toString(36).slice(2, 10), seed: (Math.random() * 2 ** 31) | 0, delay: 5000, t0: Date.now() + 5000, roster, host: net.selfId, code: this.code, mode: this.mode };
       // mehrfach senden, falls ein Paket verloren geht (delay wird jeweils angepasst)
       send('go', d);
@@ -436,26 +435,31 @@ export class Lobby {
     if (!this.queued) $('#lb-mm', this.el).innerHTML = '';
   }
 
-  /** Duo im privaten Raum: der Partner steht neben dir in der Lobby. */
+  /** Team-Modi im privaten Raum: die Mitspieler stehen neben dir in der Lobby. */
   updateMate(dt) {
-    const now = performance.now();
+    const now = performance.now(), size = MODES[this.mode].team; this.mateAvs ||= [];
     if (now - (this._mateT || 0) > 400) {
-      this._mateT = now; let id = null;
-      if (this.mode === 'duos' && this.code) {
-        const L = [{ id: net.selfId, name: this.profile.name, want: this.want() }]; for (const [k, p] of this.peers) if (now - p.seen < 4000) L.push({ id: k, name: p.name, want: p.w });
-        const T = pairTeams(L, true), me = T.find((x) => x.id === net.selfId), o = T.find((x) => x !== me && x.team === me.team); id = o ? o.id : null;
+      this._mateT = now; let ids = [];
+      if (size > 1 && this.code) {
+        const L = [{ id: net.selfId, name: this.profile.name, want: this.want() }]; for (const [k, p] of this.peers) if (now - p.seen < 4000 && p.m === this.mode) L.push({ id: k, name: p.name, want: p.w });
+        const T = makeTeams(L, true, size), me = T.find((x) => x.id === net.selfId); ids = T.filter((x) => x !== me && x.team === me.team).map((x) => x.id);
       }
-      const p = id && this.peers.get(id), el = $('#lb-mate', this.el);
-      if (!p) { if (this.mateAv) { this.scene.remove(this.mateAv.root); this.mateAv = null; } } else {
-        if (!this.mateAv || this.mateAv.skinIdx !== p.skin) { if (this.mateAv) this.scene.remove(this.mateAv.root); this.mateAv = new Avatar(p.skin); this.mateAv.root.position.set(this.slots[1].x, this.avatar.root.position.y, this.slots[1].z); this.mateAv.root.rotation.y = this.avatar.root.rotation.y + 0.25; this.mateAv.root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); this.scene.add(this.mateAv.root); }
-        el.querySelector('b').textContent = p.name; el.querySelector('small').textContent = p.q ? 'Ready' : 'Not Ready'; el.classList.toggle('ok', !!p.q);
-      }
-      el.classList.toggle('on', !!p);
+      [1, 0].forEach((slot, i) => {
+        const p = ids[i] && this.peers.get(ids[i]), el = $('#lb-mate' + i, this.el); let A = this.mateAvs[i];
+        if (A && (!p || A.skinIdx !== p.skin)) { this.scene.remove(A.root); A = this.mateAvs[i] = null; }
+        if (p) {
+          if (!A) { A = this.mateAvs[i] = new Avatar(p.skin); A.slot = slot; A.root.position.set(this.slots[slot].x, this.avatar.root.position.y, this.slots[slot].z); A.root.rotation.y = this.avatar.root.rotation.y + (slot ? 0.25 : -0.55); A.root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); this.scene.add(A.root); }
+          el.querySelector('b').textContent = p.name; el.querySelector('small').textContent = p.q ? 'Ready' : 'Not Ready'; el.classList.toggle('ok', !!p.q);
+        }
+        el.classList.toggle('on', !!p);
+      });
     }
-    if (!this.mateAv) return;
-    this.mateAv.update(dt, { speed: 0, phase: 'ground', pitch: 0, unarmed: true, idle: true });
-    const v = this.mateAv.root.position.clone(); v.y += 2.2; v.project(this.cam); const el = $('#lb-mate', this.el);
-    el.style.left = ((v.x + 1) / 2) * 100 + '%'; el.style.top = ((1 - v.y) / 2) * 100 + '%';
+    this.mateAvs.forEach((A, i) => {
+      if (!A) return;
+      A.update(dt, { speed: 0, phase: 'ground', pitch: 0, unarmed: true, idle: true });
+      const v = A.root.position.clone(); v.y += 2.2; v.project(this.cam); const el = $('#lb-mate' + i, this.el);
+      el.style.left = ((v.x + 1) / 2) * 100 + '%'; el.style.top = ((1 - v.y) / 2) * 100 + '%';
+    });
   }
 
   render(renderer, dt, t) {
@@ -465,7 +469,7 @@ export class Lobby {
     $('#lb-friends', this.el).textContent = this.peers.size;
     if (!this.plusEls) this.plusEls = [...this.el.querySelectorAll('.plus-slot')];
     const p0 = this.slots[0].clone().project(this.cam); const rowTop = ((1 - p0.y) / 2) * 100 + '%';
-    this.slots.forEach((v, i) => { const p = v.clone().project(this.cam); this.plusEls[i].style.left = ((p.x + 1) / 2) * 100 + '%'; this.plusEls[i].style.top = rowTop; const px = ((p.x + 1) / 2) * innerWidth; this.plusEls[i].style.visibility = px < 310 || px > innerWidth - 40 || (i === 1 && this.mateAv) ? 'hidden' : 'visible'; });
+    this.slots.forEach((v, i) => { const p = v.clone().project(this.cam); this.plusEls[i].style.left = ((p.x + 1) / 2) * 100 + '%'; this.plusEls[i].style.top = rowTop; const px = ((p.x + 1) / 2) * innerWidth; this.plusEls[i].style.visibility = px < 310 || px > innerWidth - 40 || this.mateAvs?.some((A) => A && A.slot === i) ? 'hidden' : 'visible'; });
     this.app.render(this.scene, this.cam);
   }
   resize() { this.cam.aspect = innerWidth / innerHeight; this.cam.updateProjectionMatrix(); if (this.el.classList.contains('locker')) this.lockerView(); }

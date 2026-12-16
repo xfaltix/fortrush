@@ -1,4 +1,4 @@
-// Duo-Modus: Teams bilden, K.-o.-System (am Boden krabbeln), Wiederbeleben und Verhalten der Team-Bots.
+// Team-Modi (Duo, Trio, Rebirth Trio): Teams bilden, K.-o.-System (am Boden krabbeln), Wiederbeleben und Verhalten der Team-Bots.
 // Regeln: Wer auf 0 fällt, geht zu Boden, solange der Partner noch steht. Am Boden verliert man langsam Leben.
 // Steht keiner im Team mehr, scheidet das ganze Team aus.
 import { send, on } from './net.js';
@@ -6,6 +6,10 @@ import { input } from './input.js';
 import { K as KB } from './settings.js';
 import { angDiff } from './util.js';
 import * as SFX from './audio.js';
+
+/** Spielmodi: Name, Teamgröße, mit Respawns? */
+export const MODES = { solo: { name: 'SOLO', title: 'Solo', team: 1 }, duos: { name: 'DUOS', title: 'Duos', team: 2 }, trios: { name: 'TRIOS', title: 'Trios', team: 3 }, rebirth: { name: 'REBIRTH', title: 'Rebirth', team: 1, rebirth: true }, 'rebirth-trios': { name: 'REBIRTH TRIOS', title: 'Rebirth Trios', team: 3, rebirth: true } };
+export const okMode = (m) => (Object.hasOwn(MODES, m) ? m : 'solo');
 
 export const DOWN = {
   hp: 100,        // Leben am Boden
@@ -18,19 +22,22 @@ export const DOWN = {
 };
 
 const key = (n) => String(n || '').trim().toLowerCase().slice(0, 16);
-/** Teams einteilen: erst Wunschpartner (eingeladene Freunde), dann der Reihe nach. list: [{ id, name, want, nf }] */
-export function pairTeams(list, priv = false) {
-  const L = [...list].sort((a, b) => (a.id < b.id ? -1 : 1)), team = new Map(); let n = 0;
-  const pair = (a, b) => { team.set(a.id, n); team.set(b.id, n); n++; };
-  const wants = (a, b) => a.want && key(a.want) === key(b.name);
-  for (const both of [true, false]) for (const a of L) {
-    if (team.has(a.id)) continue;
-    const b = L.find((x) => x !== a && !team.has(x.id) && (both ? wants(a, x) && wants(x, a) : wants(a, x) || wants(x, a)));
-    if (b) pair(a, b);
+/** Teams einteilen: erst eingeladene Freunde zusammen, dann auffüllen. list: [{ id, name, want: 'Name|Name', nf }] */
+export function makeTeams(list, priv = false, size = 2) {
+  const L = [...list].sort((a, b) => (a.id < b.id ? -1 : 1)), done = new Set(), groups = [];
+  const wants = (a, b) => String(a.want || '').split('|').some((n) => n && key(n) === key(b.name)), link = (a, b) => wants(a, b) || wants(b, a);
+  for (const a of L) {
+    if (done.has(a.id)) continue;
+    const g = [a]; done.add(a.id);
+    for (let i = 0; i < g.length && g.length < size; i++) for (const b of L) if (g.length < size && !done.has(b.id) && link(g[i], b)) { g.push(b); done.add(b.id); }
+    groups.push(g);
   }
-  const free = L.filter((a) => !team.has(a.id) && (priv || !a.nf));
-  for (let i = 0; i + 1 < free.length; i += 2) pair(free[i], free[i + 1]);
-  for (const a of L) if (!team.has(a.id)) team.set(a.id, n++);
+  const teams = [];
+  for (const g of groups.sort((a, b) => b.length - a.length || (a[0].id < b[0].id ? -1 : 1))) {
+    const alone = !priv && g.some((x) => x.nf), t = alone ? null : teams.find((x) => !x.alone && x.length + g.length <= size);
+    if (t) t.push(...g); else { const n = [...g]; n.alone = alone; teams.push(n); }
+  }
+  const team = new Map(); teams.forEach((t, i) => t.forEach((x) => team.set(x.id, i)));
   return L.map((a) => ({ ...a, team: team.get(a.id) }));
 }
 
@@ -38,20 +45,28 @@ export const DuoMixin = {
   sameTeam(a, b) { return !!(this.duo && a && b && a !== b && a.team === b.team); },
   owns(e) { return e.isLocal || (e.isBot && this.isHost); },
   standing(e) { return !!(e && e.alive && !e.downed); },
-  aliveTeams() { const s = new Set(); for (const e of this.ents.values()) if (e.alive) s.add(e.team); return s; },
+  teamIn(e) { return !!(e.alive || e.waiting); },                          // noch im Spiel (Rebirth: auch wer auf den Respawn wartet)
+  matesStanding(e) { return e.mates.some((m) => this.standing(m)); },
+  nearestMate(e, ok) { let b = null, bd = 1e9; for (const m of e.mates) if (ok(m)) { const d = m.pos.distanceTo(e.pos); if (d < bd) { bd = d; b = m; } } return b; },
+  aliveTeams() { const s = new Set(); for (const e of this.ents.values()) if (this.teamIn(e)) s.add(e.team); return s; },
+  otherTeams() { const s = this.aliveTeams(); s.delete(this.local.team); return s.size; },
 
-  /** Nach dem Anlegen aller Spieler: Bots auf offene Teams verteilen, Partner verknüpfen. */
+  /** Nach dem Anlegen aller Spieler: offene Plätze mit Bots füllen, restliche Bots zu Teams machen, Mitspieler verknüpfen. */
   setupTeams() {
-    const size = new Map(); let next = 0;
-    for (const e of this.ents.values()) if (!e.isBot) { if (!Number.isFinite(e.team)) e.team = 500 + next++; size.set(e.team, (size.get(e.team) || 0) + 1); }
-    const open = [...this.ents.values()].filter((e) => !e.isBot && size.get(e.team) === 1 && !e.noFill);
-    let t = 1000, half = null;
+    const N = this.teamSize, hum = new Map(); let next = 0;
+    for (const e of this.ents.values()) if (!e.isBot) { if (!Number.isFinite(e.team)) e.team = 500 + next++; if (!hum.has(e.team)) hum.set(e.team, []); hum.get(e.team).push(e); }
+    const open = []; for (const [t, g] of hum) if (!g.some((e) => e.noFill)) for (let i = g.length; i < N; i++) open.push(t);
+    let t = 1000, left = 0, first = null;
     for (const b of this.bots) {
-      const h = open.shift();
-      if (h) { b.team = h.team; b.ai.lead = h; b.ai.skill = Math.max(b.ai.skill, 0.5); b.ai.jumpAt = 1e9; } else if (half) { b.team = half.team; b.ai.lead = half; b.ai.jumpAt = half.ai.jumpAt + 0.4; b.ai.land = { x: half.ai.land.x + 4, z: half.ai.land.z + 3 }; half = null; } else { b.team = t++; half = b; }
+      if (open.length) { b.team = open.shift(); b.ai.skill = Math.max(b.ai.skill, 0.5); b.ai.jumpAt = 1e9; b.ai.slot = open.length % 2 ? 1 : -1; continue; }
+      if (!left) { t++; left = N; first = b; } else { b.ai.jumpAt = first.ai.jumpAt + 0.4 * (N - left); b.ai.land = { x: first.ai.land.x + 4 * (N - left), z: first.ai.land.z + (left % 2 ? 3 : -3) }; b.ai.slot = left % 2 ? 1 : -1; }
+      b.team = t; left--;
     }
-    for (const a of this.ents.values()) for (const b of this.ents.values()) if (a !== b && a.team === b.team) a.mate = b;
+    const by = new Map(); for (const e of this.ents.values()) { if (!by.has(e.team)) by.set(e.team, []); by.get(e.team).push(e); }
+    for (const g of by.values()) for (const e of g) e.mates = g.filter((x) => x !== e);
   },
+  /** Anführer eines Team-Bots: ein lebender Mensch, sonst der erste lebende Bot. null = er führt selbst. */
+  leadOf(b) { const g = [b, ...b.mates].filter((m) => m.alive); g.sort((x, y) => (x.isBot ? 1 : 0) - (y.isBot ? 1 : 0) || (x.id < y.id ? -1 : 1)); return g[0] === b ? null : g[0] || null; },
   setupDuoNet() {
     on('down', (d, peer) => { const e = this.ents.get(d?.v); if (e && (peer === e.id || (e.isBot && peer === this.hostId))) this.goDown(e, d.k, d.w, false); });
     on('up', (d, peer) => { const e = this.ents.get(d?.v); if (e && (peer === e.id || (e.isBot && peer === this.hostId))) this.standUp(e, d.b, false); });
@@ -65,7 +80,7 @@ export const DuoMixin = {
   },
 
   // ---------------- zu Boden gehen / aufstehen ----------------
-  canGoDown(e) { return !!(this.duo && !e.downed && e.phase === 'ground' && this.standing(e.mate)); },
+  canGoDown(e) { return !!(this.duo && !e.downed && e.phase === 'ground' && this.matesStanding(e)); },
   goDown(e, byId, w, authoritative) {
     if (!this.duo || !e.alive || e.downed) return;
     const by = byId ? this.ents.get(byId) : null;
@@ -77,7 +92,7 @@ export const DuoMixin = {
     this.addFeed(e.downBy ? `${nm(by)} knocked out ${nm(e)}` : `${nm(e)} was knocked out`, by && by.isLocal, e.isLocal);
     if (by && by.isLocal && by !== e) { this.hud.elimBanner(e.name, 'KNOCKED OUT'); SFX.sfxShieldBreak(); }
     if (e.isLocal) { this.dropEverythingInHand(); SFX.sfxStormWarn(); }
-    if (this.local && e === this.local.mate) { this.hud.toast(`${e.name} is down! Help them up`); SFX.sfxStormWarn(); }
+    if (this.sameTeam(e, this.local)) { this.hud.toast(`${e.name} is down! Help them up`); SFX.sfxStormWarn(); }
   },
   standUp(e, byId, authoritative) {
     if (!e.alive || !e.downed) return;
@@ -96,7 +111,7 @@ export const DuoMixin = {
     for (const e of this.ents.values()) {
       if (e.revive && performance.now() - e.revive.last > 1200) e.revive = null;
       if (!e.downed || !e.alive || !this.owns(e)) continue;
-      if (!this.standing(e.mate)) { this.onKill(e.id, e.downBy, e.downW || 'down', true); continue; }
+      if (!this.matesStanding(e)) { this.onKill(e.id, e.downBy, e.downW || 'down', true); continue; }
       if (!e.revive) { e.hp -= DOWN.bleed * dt; if (e.hp <= 0) this.onKill(e.id, e.downBy, e.downW || 'down', true); }
     }
   },
@@ -119,10 +134,11 @@ export const DuoMixin = {
   },
   /** Partner hochholen (Taste halten). true = in diesem Frame beschäftigt. */
   updateRevive(dt) {
-    const l = this.local, M = l.mate;
-    const near = !!(M && M.alive && M.downed && l.onGround && Math.hypot(M.pos.x - l.pos.x, M.pos.z - l.pos.z) < DOWN.range + (this.reviving ? 0.6 : 0) && Math.abs(M.pos.y - l.pos.y) < 2);
+    const l = this.local, lies = (m) => m.alive && m.downed, M = this.reviving && lies(this.reviving.e) ? this.reviving.e : this.nearestMate(l, lies);
+    const near = !!(M && l.onGround && Math.hypot(M.pos.x - l.pos.x, M.pos.z - l.pos.z) < DOWN.range + (this.reviving ? 0.6 : 0) && Math.abs(M.pos.y - l.pos.y) < 2);
     this.nearDown = near ? M : null;
     if (!near || !input.keys.has(KB.interact) || this.paused || this.mapOpen || this.invOpen || this.wheel) { this.cancelRevive(); return false; }
+    if (!this.reviving && M.revive && M.revive.by !== l.id) return false; // hilft schon jemand
     if (!this.reviving) {
       if (this.editing) this.endEdit(true);
       if (this.emote) this.stopEmote();
@@ -147,9 +163,10 @@ export const DuoMixin = {
   // ---------------- Bots ----------------
   /** true = Bot ist mit Krabbeln oder Wiederbeleben beschäftigt. */
   botDuo(b, dt, mt) {
-    const ai = b.ai, M = b.mate;
-    b.crouch = false; b.rv = false; ai.help = false;
+    const ai = b.ai;
+    b.crouch = false; b.rv = false; ai.help = null;
     if (b.downed) {
+      const M = this.nearestMate(b, (m) => this.standing(m));
       let wx = 0, wz = 0; b.building = false;
       if (!b.revive && M) {
         const st = this.storm.state, out = this.storm.outside(b.pos.x, b.pos.z), tx = out ? st.x : M.pos.x, tz = out ? st.z : M.pos.z;
@@ -160,17 +177,17 @@ export const DuoMixin = {
       this.botStorm(b, dt);
       return true;
     }
-    if (!M || !M.alive || !M.downed || M.phase !== 'ground') { ai.reviveT = 0; return false; }
+    const M = this.nearestMate(b, (m) => m.alive && m.downed && m.phase === 'ground' && !(m.revive && m.revive.by !== b.id));
+    if (!M) { ai.reviveT = 0; return false; }
     const dx = M.pos.x - b.pos.x, dz = M.pos.z - b.pos.z, d = Math.hypot(dx, dz), hurt = mt - ai.lastHurt < 1.6;
     if (d > 90 || hurt) { if (ai.reviveT > 0) { ai.reviveT = 0; M.revive = null; send('rev', { v: M.id, b: b.id, s: 0 }); } return false; }
-    ai.help = true;
+    ai.help = M;
     if (d > 1.6 || Math.abs(M.pos.y - b.pos.y) > 1.6) { ai.reviveT = 0; ai.target = null; ai.goal = { x: M.pos.x, z: M.pos.z }; return false; }
-    const other = M.revive && M.revive.by !== b.id; // schon jemand dran
     b.crouch = true; b.rv = true; b.building = false; b.emoteId = null;
     b.yaw += angDiff(b.yaw, Math.atan2(-dx, -dz)) * Math.min(1, dt * 8); b.pitch = -0.3;
     this.moveEnt(b, 0, 0, false, dt);
     this.botStorm(b, dt);
-    if (other || !b.alive) return true;
+    if (!b.alive) return true;
     ai.reviveT = (ai.reviveT || 0) + dt; ai.revHb = (ai.revHb || 0) - dt;
     this.markRevive(M, b, ai.reviveT / DOWN.revive);
     if (ai.revHb <= 0) { ai.revHb = 0.25; send('rev', { v: M.id, b: b.id, s: 1, p: +(ai.reviveT / DOWN.revive).toFixed(2) }); }

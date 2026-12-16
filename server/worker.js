@@ -25,11 +25,14 @@ export function score(d, before = 0) {
 
 const TABLES = [
   'CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, hash TEXT NOT NULL, name TEXT NOT NULL, pts INTEGER NOT NULL DEFAULT 0, m INTEGER NOT NULL DEFAULT 0, k INTEGER NOT NULL DEFAULT 0, d INTEGER NOT NULL DEFAULT 0, w INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0)',
-  'CREATE TABLE IF NOT EXISTS runs (match TEXT NOT NULL, id TEXT NOT NULL, peer TEXT NOT NULL, start INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, place INTEGER, deaths TEXT, PRIMARY KEY (match, id))',
-  'CREATE UNIQUE INDEX IF NOT EXISTS one_winner ON runs (match) WHERE place = 1',
+  'CREATE TABLE IF NOT EXISTS runs (match TEXT NOT NULL, id TEXT NOT NULL, peer TEXT NOT NULL, start INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, place INTEGER, deaths TEXT, team TEXT, PRIMARY KEY (match, id))',
+  'CREATE TABLE IF NOT EXISTS wins (match TEXT PRIMARY KEY, team TEXT NOT NULL, at INTEGER NOT NULL)', // pro Match gewinnt genau ein Team
+  'DROP INDEX IF EXISTS one_winner',
   'CREATE UNIQUE INDEX IF NOT EXISTS one_peer ON runs (match, peer)',
   'CREATE INDEX IF NOT EXISTS by_pts ON players (pts DESC)',
 ];
+// ältere Datenbank (vor den Trios) nachrüsten
+async function prepare(db) { await db.batch(TABLES.map((t) => db.prepare(t))); try { await db.prepare('SELECT team FROM runs LIMIT 1').first(); } catch (e) { await db.prepare('ALTER TABLE runs ADD COLUMN team TEXT').run(); } }
 let ready = null;
 const HEAD = { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: HEAD });
@@ -52,9 +55,13 @@ async function start(db, b, now) {
   const p = await auth(db, b, true);
   need(typeof b.peer === 'string' && b.peer.length <= 64, 'ungültige Verbindung');
   const name = String(b.name || 'Player').replace(/[^\p{L}\p{N}_\- .]/gu, '').trim().slice(0, 16) || 'Player';
+  // Trio: höchstens 3 Spieler pro Team, sonst zählt man allein
+  let team = p.id;
+  if (b.size === 3 && Number.isInteger(b.team)) { const t = 't' + b.team, n = (await db.prepare('SELECT COUNT(*) AS n FROM runs WHERE match = ? AND team = ? AND id != ?').bind(b.match, t, p.id).first()).n; if (n < 3) team = t; }
   await db.batch([
     db.prepare('UPDATE players SET name = ?, seen = ? WHERE id = ?').bind(name, now, p.id),
-    db.prepare('INSERT OR IGNORE INTO runs (match, id, peer, start) VALUES (?, ?, ?, ?)').bind(b.match, p.id, b.peer, now),
+    db.prepare('INSERT OR IGNORE INTO runs (match, id, peer, start, team) VALUES (?, ?, ?, ?, ?)').bind(b.match, p.id, b.peer, now, team),
+    db.prepare('DELETE FROM wins WHERE at < ?').bind(now - 7 * 864e5),
     db.prepare('DELETE FROM runs WHERE start < ?').bind(now - 7 * 864e5),
   ]);
   return pub({ ...p, name });
@@ -76,20 +83,20 @@ async function end(db, b, now) {
   });
   const respawns = Math.max(0, Math.min(REBIRTH.respawns, deaths.length, Math.max(deaths.length - 1, b.respawns | 0)));
   // Eliminierungen: Zeit, Häufigkeit, und echte Gegner müssen im selben Match angemeldet sein
-  const others = (await db.prepare('SELECT peer, done, place, deaths FROM runs WHERE match = ? AND id != ?').bind(b.match, p.id).all()).results;
+  const others = (await db.prepare('SELECT peer, done, place, deaths, team FROM runs WHERE match = ? AND id != ?').bind(b.match, p.id).all()).results;
   const peers = new Map(others.map((o) => [o.peer, o])), count = new Map(), elims = [];
   for (const e of b.elims) {
     const v = String(e?.v || ''), t = +e?.t, c = count.get(v) || 0; if (!v || !(t >= 0 && t <= secs) || c > REBIRTH.respawns) continue;
     const bot = /^b\d{1,2}$/.test(v);
-    if (!bot) { const o = peers.get(v); if (!o) continue; if (o.done && JSON.parse(o.deaths || '[]').filter((x) => x.by === run.peer).length <= c) continue; } // Gegner bestätigt es nicht
+    if (!bot) { const o = peers.get(v); if (!o || o.team === run.team) continue; if (o.done && JSON.parse(o.deaths || '[]').filter((x) => x.by === run.peer).length <= c) continue; } // Gegner bestätigt es nicht
     count.set(v, c + 1); elims.push({ v, b: bot ? 1 : 0 });
   }
   let place = b.place;
-  if (place === 1) { need(secs >= 60, 'Sieg zu früh'); if (others.some((o) => o.done && o.place === 1)) place = 2; }
+  if (place === 1) { need(secs >= 60, 'Sieg zu früh'); const t = run.team || p.id; await db.prepare('INSERT OR IGNORE INTO wins (match, team, at) VALUES (?, ?, ?)').bind(b.match, t, now).run(); if ((await db.prepare('SELECT team FROM wins WHERE match = ?').bind(b.match).first()).team !== t) place = 2; }
   const d = { place, elims, alive: Math.max(0, Math.min(secs, +b.alive || 0)), damage: Math.max(0, Math.min(secs * 60, elims.length * 400 + 2000, +b.damage || 0)), respawns };
   const s = score(d, p.pts);
   const mark = async (pl) => (await db.prepare('UPDATE runs SET done = 1, place = ?, deaths = ? WHERE match = ? AND id = ? AND done = 0').bind(pl, JSON.stringify(deaths), b.match, p.id).run()).meta.changes;
-  let got; try { got = await mark(place); } catch (e) { need(false, 'dieses Match hat schon einen Sieger', 409); }
+  const got = await mark(place);
   need(got === 1, 'Match ist schon gewertet', 409); // schützt vor doppelten Punkten
   const floor = LEAGUES.find((x) => p.pts >= x) || 0;
   await db.prepare('UPDATE players SET pts = MAX(?, pts + ?), m = m + 1, k = k + ?, d = d + ?, w = w + ?, seen = ? WHERE id = ?').bind(floor, s.total, elims.length, deaths.length, place === 1 ? 1 : 0, now, p.id).run();
@@ -110,7 +117,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: HEAD });
     try {
       need(env.DB, 'Datenbank „DB“ ist nicht verbunden', 500);
-      ready ||= env.DB.batch(TABLES.map((t) => env.DB.prepare(t))); try { await ready; } catch (e) { ready = null; throw e; }
+      ready ||= prepare(env.DB); try { await ready; } catch (e) { ready = null; throw e; }
       const url = new URL(req.url), now = env.NOW ? env.NOW() : Date.now();
       if (req.method === 'GET' && url.pathname === '/top') return json(await top(env.DB, url));
       if (req.method === 'GET' && url.pathname === '/') return json({ ok: true, name: 'Fortrush Rebirth' });

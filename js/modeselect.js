@@ -1,5 +1,5 @@
 // FORTRUSH · Vollbild-Modusauswahl (Kachel-Raster, Info rechts, FILL / ACCEPT, Leiste unten).
-// Vorschaubilder werden aus den eigenen Spielfiguren gerendert. Spielbar sind SOLO, DUOS und REBIRTH.
+// Vorschaubilder werden aus den eigenen Spielfiguren gerendert. Spielbar sind SOLO, DUOS, TRIOS, REBIRTH und REBIRTH TRIOS.
 import * as THREE from 'three';
 import { Avatar } from './character.js';
 import { MAX_PLAYERS, SKINS } from './config.js';
@@ -10,7 +10,7 @@ const ROWS = [160, 368, 578, 788], ROW3 = [64, 274, 484, 692, 902];
 const MODES = [
   { id: 'solo', name: 'SOLO', x: ROWS[0], y: 46, team: 1, skins: [3], bg: ['#38b6ff', '#1556c8'], text: `${MAX_PLAYERS} players, last one standing wins. Bots fill empty slots.` },
   { id: 'duos', name: 'DUOS', x: ROWS[1], y: 46, team: 2, skins: [1, 2], bg: ['#38b6ff', '#1556c8'], text: 'Team up with a partner and outlast every other duo. Knocked-out teammates can crawl and be revived. FILL gives you a partner (player or bot), DON\'T FILL means you play alone.' },
-  { id: 'squads', name: 'SQUADS', x: ROWS[2], y: 46, team: 3, skins: [4, 0, 5], bg: ['#38b6ff', '#1556c8'], text: 'Group up and outlast all of the other squads gunning for victory.' },
+  { id: 'trios', name: 'TRIOS', x: ROWS[2], y: 46, team: 3, skins: [4, 0, 5], bg: ['#38b6ff', '#1556c8'], text: 'Teams of three. Knocked-out teammates can crawl and be revived. FILL completes your team with players or bots, DON\'T FILL means you play alone.' },
   { id: 'rumble', name: 'TEAM RUMBLE', sub: 'SQUADS', x: ROWS[3], y: 46, team: 3, skins: [2, 3], bg: ['#5a78d8', '#1c2464'], text: 'Two big teams, respawns on. First team to the goal wins.' },
   { id: 'creative', name: 'CREATIVE', x: ROWS[0], y: 286, skins: [1], bg: ['#9fd8ff', '#3a86c8'], text: 'Build whatever you like on your own island.' },
   { id: 'lab', name: 'BATTLE LAB', x: ROWS[1], y: 286, skins: [4], bg: ['#ffc25a', '#b8327a'], text: 'Practice and try out custom match settings.' },
@@ -20,9 +20,9 @@ const MODES = [
   { id: 'storm', name: 'STEADY STORM', sub: 'DUOS', x: ROW3[1], y: 522, team: 2, skins: [2, 0], bg: ['#8fd0ff', '#2a5aa8'], text: 'The storm never stops moving.' },
   { id: 'party', name: 'PARTY ROYALE', sub: 'SQUADS', x: ROW3[2], y: 522, team: 3, skins: [], logo: 'PARTY<small>ROYALE</small>', bg: ['#ff5a6a', '#d8246a'], text: 'No fighting. Hang out with friends.' },
   { id: 'realistic', name: 'REALISTIC SOLOS', x: ROW3[3], y: 522, skins: [5], bg: ['#ffd8a0', '#7a5aa8'], text: 'Solo matches with realistic weapons and less health.' },
-  { id: 'arena-trios', name: 'ARENA', sub: 'TRIOS', x: ROW3[4], y: 522, team: 3, skins: [4, 2, 1], bg: ['#6affb0', '#22b8b0'], tint: 0x8a4cff, text: 'Competitive trios. Climb the divisions.' },
+  { id: 'rebirth-trios', name: 'REBIRTH', sub: 'TRIOS', x: ROW3[4], y: 522, team: 3, skins: [8, 9, 1], bg: ['#6affb0', '#22b8b0'], tint: 0x8a4cff, text: 'Ranked teams of three. Everyone has 2 extra lives and drops back in over a teammate after 20 seconds, but only during the first 5:30. Your team is out when nobody is left.' },
 ];
-const PLAYABLE = new Set(['solo', 'duos', 'rebirth']);
+const PLAYABLE = new Set(['solo', 'duos', 'trios', 'rebirth', 'rebirth-trios']);
 
 const people = (n) => `<svg viewBox="0 0 ${8 + n * 7} 20">${Array.from({ length: n }, (_, i) => `<g transform="translate(${i * 7})"><circle cx="7.5" cy="4" r="3.4"/><path d="M3 8h9v7h-2v5H5v-5H3z"/></g>`).join('')}</svg>`;
 

@@ -39,9 +39,9 @@ const take = (s, p) => { Object.assign(s, { pts: p.pts, m: p.m, k: p.k, d: p.d, 
 export const RANKED = {
   server: !!RANKED_API,
   stats: () => me(),
-  begin(match, peer) {
+  begin(match, peer, T) {
     const s = me(); s.cur = match; store();
-    if (RANKED_API) this._start = api('/start', { id: s.id, key: s.key, name: myName(), match, peer }).then((p) => take(s, p)).catch((e) => console.warn('Rangliste: Start nicht gemeldet', e.message));
+    if (RANKED_API) this._start = api('/start', { id: s.id, key: s.key, name: myName(), match, peer, ...(T || {}) }).then((p) => take(s, p)).catch((e) => console.warn('Rangliste: Start nicht gemeldet', e.message));
   },
   /** Ergebnis melden. Jedes Match zählt nur einmal. */
   async finish(match, d) {

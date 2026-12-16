@@ -8,6 +8,7 @@ import { EMOTES } from './character.js';
 import { InventoryUI } from './inventory.js';
 import { DOWN } from './duo.js';
 import { openBoard } from './ranked.js';
+const MATE_COL = ['#ffd23a', '#ff9a4a', '#c88aff']; // Farbe pro Mitspieler: Anzeige, Marker und Karte
 import * as SFX from './audio.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -128,32 +129,33 @@ export class HUD {
     this.lastSlots = '';
     this.el.querySelectorAll('.rb-sum').forEach((e) => { e.innerHTML = ''; }); this._rb = true;
     $('#death', this.el).classList.remove('min');
-    const M = m.duo ? m.local.mate : null;
-    $('#mate', this.el).classList.toggle('on', !!M); if (M) $('#mt-name', this.el).textContent = M.name;
-    $('#matepin b', this.el).textContent = M ? M.name : '';
-    $('#matepin', this.el).className = ''; $('#downed', this.el).classList.remove('on');
+    const T = m.duo ? m.local.mates : [];
+    $('#mates', this.el).innerHTML = T.map((M, i) => `<div class="mate" style="--mc:${MATE_COL[i % 3]}"><span class="dia"></span><b>${esc(M.name)}</b><em></em><div class="sqbars"><div class="sb sh"><i></i></div><div class="sb hp"><i></i></div></div></div>`).join('');
+    $('#matepins', this.el).innerHTML = T.map((M, i) => `<div class="matepin" style="--mc:${MATE_COL[i % 3]}"><b>${esc(M.name)}</b><small></small><i></i></div>`).join('');
+    $('#downed', this.el).classList.remove('on');
   }
   /** Duo: Partner-Anzeige, Marker in der Welt und K.-o.-Bildschirm */
   updateDuo(m) {
-    const l = m.local, M = l.mate, pin = $('#matepin', this.el), dn = $('#downed', this.el), box = $('#mate', this.el);
-    if (M) {
-      const state = !M.alive ? 'out' : M.downed ? 'down' : '';
-      if (box.dataset.s !== state) box.dataset.s = state;
-      $('#mt-sh', this.el).style.width = (M.alive ? M.shield : 0) + '%'; $('#mt-hp', this.el).style.width = (M.alive ? M.hp : 0) + '%';
-      const tx = !M.alive ? 'ELIMINATED' : M.downed ? (M.revive ? 'BEING REVIVED' : 'KNOCKED OUT') : ''; const te = $('#mt-st', this.el); if (te.textContent !== tx) te.textContent = tx;
+    const l = m.local, dn = $('#downed', this.el), boxes = $('#mates', this.el).children, pins = $('#matepins', this.el).children;
+    const set = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+    l.mates.forEach((M, k) => {
+      const box = boxes[k], pin = pins[k]; if (!box || !pin) return;
+      const state = M.waiting ? 'wait' : !M.alive ? 'out' : M.downed ? 'down' : ''; if (box.dataset.s !== state) box.dataset.s = state;
+      const bars = box.querySelectorAll('.sb i'); bars[0].style.width = (M.alive ? M.shield : 0) + '%'; bars[1].style.width = (M.alive ? M.hp : 0) + '%';
+      set(box.querySelector('em'), M.waiting ? `RESPAWN ${Math.max(0, Math.ceil(M.respawnAt - m.mt))}s` : !M.alive ? 'ELIMINATED' : M.downed ? (M.revive ? 'BEING REVIVED' : 'KNOCKED OUT') : '');
       const show = M.alive && M.phase !== 'bus' && l.phase !== 'bus' && l.alive;
       if (show) {
         const cam = this.app.camera, p = this._pin || (this._pin = M.pos.clone()); p.copy(M.pos); p.y += M.downed ? 1.35 : 2.25; p.project(cam);
-        let x = p.x, y = -p.y; const behind = p.z > 1; if (behind) { x = -x; y = 0.8; }
+        let x = p.x, y = -p.y; if (p.z > 1) { x = -x; y = 0.8; }
         x = Math.max(-0.94, Math.min(0.94, x)); y = Math.max(-0.82, Math.min(0.8, y));
         pin.style.transform = `translate(${(x * 0.5 + 0.5) * innerWidth}px, ${(y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -100%)`;
-        const d = Math.round(M.pos.distanceTo(l.pos)), t = M.downed ? `${Math.max(0, Math.ceil(M.hp))} HP · ${d} m` : `${d} m`; const pe = pin.querySelector('small'); if (pe.textContent !== t) pe.textContent = t;
+        const d = Math.round(M.pos.distanceTo(l.pos)); set(pin.querySelector('small'), M.downed ? `${Math.max(0, Math.ceil(M.hp))} HP · ${d} m` : `${d} m`);
       }
-      const cl = (show ? 'on' : '') + (M.downed ? ' down' : ''); if (pin.className !== cl) pin.className = cl;
-    }
+      const cl = 'matepin' + (show ? ' on' : '') + (M.downed ? ' down' : ''); if (pin.className !== cl) pin.className = cl;
+    });
     const on = l.alive && !!l.downed; dn.classList.toggle('on', on); this.el.classList.toggle('isdown', on);
     if (on) {
-      const r = l.revive, by = r && m.ents.get(r.by), t = r ? `${by ? by.name : 'Teammate'} is reviving you` : `Crawl to ${M ? M.name : 'your teammate'}`;
+      const r = l.revive, by = r && m.ents.get(r.by), t = r ? `${by ? by.name : 'Teammate'} is reviving you` : `Crawl to ${m.nearestMate(l, (x) => m.standing(x))?.name || 'your teammate'}`;
       const e = dn.querySelector('span'); if (e.textContent !== t) e.textContent = t;
       dn.querySelector('i').style.width = (r ? r.p * 100 : Math.max(0, l.hp)) + '%'; dn.classList.toggle('rev', !!r);
     }
@@ -203,7 +205,7 @@ export class HUD {
     this.el.classList.add('dead');
     const d = $('#death', this.el);
     $('#d-place', d).textContent = r.place ? '#' + r.place : 'OUT';
-    $('.dtitle', d).textContent = r.mateAlive ? 'YOUR TEAMMATE IS STILL FIGHTING' : this.m.duo ? 'YOUR DUO PLACED' : 'YOU PLACED';
+    $('.dtitle', d).textContent = r.mateAlive ? 'YOUR TEAM IS STILL FIGHTING' : this.m.duo ? (this.m.teamSize === 2 ? 'YOUR DUO PLACED' : 'YOUR TEAM PLACED') : 'YOU PLACED';
     $('#btn-spec', d).textContent = r.mateAlive ? 'Watch Teammate' : 'Spectate';
     $('#d-by', d).innerHTML = r.killer ? `Eliminated by <b>${esc(r.killer)}</b>` : 'You were eliminated';
     $('#d-kills', d).textContent = r.kills;
@@ -431,10 +433,13 @@ export class HUD {
   }
 
   drawMate(c, m, toS, S, s) {
-    const M = m.duo && m.local.mate; if (!M || !M.alive || M === m.spectate) return;
+    if (!m.duo) return;
+    m.local.mates.forEach((M, i) => { if (M.alive && M !== m.spectate) this.drawOne(c, M, toS, S, s, MATE_COL[i % 3]); });
+  }
+  drawOne(c, M, toS, S, s, col) {
     let [x, y] = toS(M.pos.x, M.pos.z); x = Math.max(s, Math.min(S - s, x)); y = Math.max(s, Math.min(S - s, y));
     c.save(); c.translate(x, y); c.strokeStyle = 'rgba(0,0,0,.75)'; c.lineWidth = 2;
-    if (M.downed) { c.fillStyle = '#ff4a4a'; c.beginPath(); c.arc(0, 0, s, 0, 7); c.stroke(); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-s * 0.5, 0); c.lineTo(s * 0.5, 0); c.moveTo(0, -s * 0.5); c.lineTo(0, s * 0.5); c.stroke(); } else { c.rotate(-M.yaw); c.fillStyle = '#ffd23a'; c.beginPath(); c.moveTo(0, -s * 1.2); c.lineTo(s * 0.8, s); c.lineTo(0, s * 0.45); c.lineTo(-s * 0.8, s); c.closePath(); c.stroke(); c.fill(); }
+    if (M.downed) { c.fillStyle = '#ff4a4a'; c.beginPath(); c.arc(0, 0, s, 0, 7); c.stroke(); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-s * 0.5, 0); c.lineTo(s * 0.5, 0); c.moveTo(0, -s * 0.5); c.lineTo(0, s * 0.5); c.stroke(); } else { c.rotate(-M.yaw); c.fillStyle = col; c.beginPath(); c.moveTo(0, -s * 1.2); c.lineTo(s * 0.8, s); c.lineTo(0, s * 0.45); c.lineTo(-s * 0.8, s); c.closePath(); c.stroke(); c.fill(); }
     c.restore();
   }
 
@@ -467,8 +472,8 @@ const TEMPLATE = `
 <div id="matchid"></div>
 <div id="squad"><span class="spk">${ICON.speaker}</span><span class="dia"></span><span id="sq-name">Player</span>
   <div class="sqbars"><div class="sb sh"><i id="sq-sh"></i></div><div class="sb hp"><i id="sq-hp"></i></div></div></div>
-<div id="mate"><span class="dia"></span><b id="mt-name"></b><em id="mt-st"></em><div class="sqbars"><div class="sb sh"><i id="mt-sh"></i></div><div class="sb hp"><i id="mt-hp"></i></div></div></div>
-<div id="matepin"><b></b><small></small><i></i></div>
+<div id="mates"></div>
+<div id="matepins"></div>
 <div id="downed"><h3>KNOCKED OUT</h3><span></span><div class="db"><i></i></div></div>
 <div id="rebirth"><div id="rb-rank"></div><div><small>RESPAWNS</small><span id="rb-left">2</span><span id="rb-pips"></span></div><div><small>RESPAWNS END</small><span id="rb-time">5:30</span></div><div><small>POINTS</small><span id="rb-pts">0</span></div></div>
 <div id="rbwait"><span id="rbw-by"></span><h3>RESPAWNING IN</h3><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45"/><circle cx="50" cy="50" r="45"/></svg><b id="rbw-t">20</b></div><span id="rbw-n"></span></div>

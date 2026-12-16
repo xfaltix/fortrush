@@ -209,10 +209,10 @@ app.returnToLobby = () => {
   const m = app.match;
   if (m) {
     const p = app.lobby.profile;
-    if (m.rebirth) m.settleRebirth(m.result?.place || m.aliveCount()); // vorzeitig verlassen zählt als ausgeschieden
+    if (m.rebirth) m.settleRebirth(m.result?.place || (m.duo ? m.aliveTeams().size : m.aliveCount())); // vorzeitig verlassen zählt als ausgeschieden
     p.kills += m.stats.kills;
     if (m.result?.victory) p.wins++;
-    const place = m.duo ? (m.result?.place || m.aliveTeams().size) * 2 : m.result?.place || m.aliveCount(); // Duo: 20 Teams
+    const place = m.duo ? (m.result?.place || m.aliveTeams().size) * m.teamSize : m.result?.place || m.aliveCount(); // Teams auf Spieler umrechnen
     app.lobby.addXp(10 + m.stats.kills * 15 + Math.max(0, MAX_PLAYERS - place) * 2 + (m.result?.victory ? 50 : 0));
     m.dispose();
   }

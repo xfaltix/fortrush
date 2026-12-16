@@ -13,7 +13,7 @@ export const RebirthMixin = {
   setupRebirth() {
     this.rb = { closed: false, elims: [], deaths: [], settled: null, before: RANKED.stats().pts };
     for (const e of this.ents.values()) { e.lives = REBIRTH.respawns; e.life = 0; e.waiting = false; }
-    RANKED.begin(this.opts.matchId, this.selfId);
+    RANKED.begin(this.opts.matchId, this.selfId, this.duo ? { team: this.local.team, size: this.teamSize } : null);
   },
   setupRebirthNet() {
     on('rb', (d, peer) => {
@@ -37,7 +37,7 @@ export const RebirthMixin = {
       if (this.invOpen) this.hud.invUI.close();
       this.stopActions(); this.buildMode = false; this.aiming = false; this.prompt = null; this.chestOpen = null;
       this.world.builds.showGhost(null); SFX.setChest(0);
-      this.spectate = k && k !== v && k.alive ? k : null; R.by = k && k !== v ? k.name : null;
+      this.spectate = (this.duo && this.nearestMate(v, (m) => this.standing(m))) || (k && k !== v && k.alive ? k : null); R.by = k && k !== v ? k.name : null;
     }
     return true;
   },
@@ -48,7 +48,7 @@ export const RebirthMixin = {
       R.closed = true;
       const wait = [...this.ents.values()].filter((e) => e.waiting).sort((a, b) => a.respawnAt - b.respawnAt || (a.id < b.id ? -1 : 1));
       for (const e of this.ents.values()) e.lives = 0;
-      this.hud.toast('Respawns are over! Last one standing wins'); SFX.sfxStormWarn();
+      this.hud.toast(`Respawns are over! Last ${this.duo ? 'team' : 'one'} standing wins`); SFX.sfxStormWarn();
       for (const e of wait) { this.checkEnd(); if (this.over) return; e.waiting = false; if (e.isLocal) this.onLocalDeath(null); }
       this.checkEnd();
       return;
@@ -61,17 +61,19 @@ export const RebirthMixin = {
   },
   /** Punkt in der nächsten sicheren Zone, über Land und möglichst weit weg von Gegnern */
   respawnPoint(me) {
-    const s = this.storm.state, r = Math.max(6, s.nr * 0.8); let best = null, bs = -1e9;
+    const s = this.storm.state; let cx = s.nx, cz = s.nz, r = Math.max(6, s.nr * 0.8), best = null, bs = -1e9;
+    // im Team: über einem stehenden Mitspieler abspringen, solange der nicht im Sturm steht
+    const M = this.duo && this.nearestMate(me, (m) => this.standing(m) && m.phase === 'ground' && !this.storm.outside(m.pos.x, m.pos.z)); if (M) { cx = M.pos.x; cz = M.pos.z; r = 22; }
     for (let i = 0; i < 24; i++) {
-      const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * r, x = s.nx + Math.cos(a) * d, z = s.nz + Math.sin(a) * d, h = this.world.heightAt(x, z);
-      let near = 160; for (const e of this.ents.values()) if (e !== me && e.alive && e.phase !== 'bus') near = Math.min(near, Math.hypot(e.pos.x - x, e.pos.z - z));
+      const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * r, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, h = this.world.heightAt(x, z);
+      let near = 160; for (const e of this.ents.values()) if (e !== me && e.alive && e.phase !== 'bus' && !this.sameTeam(e, me)) near = Math.min(near, Math.hypot(e.pos.x - x, e.pos.z - z));
       const v = near - (h < Math.max(1.5, this.world.waterLevelAt(x, z) + 0.3) ? 500 : 0);
       if (v > bs) { bs = v; best = [+x.toFixed(1), +(Math.max(h, 0) + 95).toFixed(1), +z.toFixed(1)]; }
     }
     return best;
   },
   respawn(e, p) {
-    e.waiting = false; e.alive = true; e.life++; e.phase = 'sky'; e.hp = 100; e.shield = 0; e.dieT = 0; e.downed = false;
+    e.waiting = false; e.alive = true; e.life++; e.phase = 'sky'; e.hp = 100; e.shield = 0; e.dieT = 0; e.downed = false; e.revive = null; e.downBy = null; e.rv = false;
     e.pos.set(p[0], p[1], p[2]); e.tpos.copy(e.pos); e.vel.set(0, -5, 0); e.onGround = false; e.slide = null; e.mantle = null; e.crouch = false; e.emoteId = null;
     e.weapon = { type: 'pickaxe', rarity: 0 }; e.lastSeen = performance.now();
     e.avatar.body.scale.set(1, 1, 1); e.avatar.root.visible = true;
@@ -86,7 +88,9 @@ export const RebirthMixin = {
       SFX.sfxBusHorn(); this.hud.toast(e.lives ? `You are back! ${e.lives} respawn left` : 'You are back! This is your last life');
     }
   },
-  rebirthData(place) {
+  /** place = Platz des Teams. Für die Punkte wird er auf 40 Spieler umgerechnet (Trio: 2. Team = Platz 4). */
+  rebirthData(teamPlace) {
+    const place = Math.min(40, (teamPlace - 1) * this.teamSize + 1);
     const R = this.rb, l = this.local, end = R.deaths.length && !l.alive && !l.waiting ? R.deaths.at(-1).t : this.mt;
     return { place, elims: R.elims, alive: Math.max(0, Math.round(end - (R.deaths.length - (l.alive || l.waiting ? 0 : 1)) * REBIRTH.wait)), damage: Math.round(this.stats.damage), respawns: Math.max(0, l.life), deaths: R.deaths };
   },
@@ -113,7 +117,7 @@ export const RebirthMixin = {
     const l = this.local, left = REBIRTH.phase - this.mt, set = (s, t) => { const e = $(s); if (e.textContent !== t) e.textContent = t; };
     const pips = Array.from({ length: REBIRTH.respawns }, (_, i) => `<i class="${i < l.lives && !R.closed ? 'a' : ''}"></i>`).join(''); if (box._p !== pips) { box._p = pips; $('#rb-pips').innerHTML = pips; }
     set('#rb-left', R.closed ? 'OFF' : String(l.lives)); set('#rb-time', R.closed ? 'RESPAWNS OFF' : clock(left)); box.classList.toggle('late', !R.closed && left < 60); box.classList.toggle('off', R.closed);
-    const pts = score(this.rebirthData(this.aliveCount()), R.before).total; set('#rb-pts', (pts > 0 ? '+' : '') + pts);
+    const pts = score(this.rebirthData(this.duo ? this.aliveTeams().size : this.aliveCount()), R.before).total; set('#rb-pts', (pts > 0 ? '+' : '') + pts);
     const ri = rankIndex(R.before); if (box._r !== ri) { box._r = ri; $('#rb-rank').innerHTML = rankIcon(ri); }
     if (l.waiting) {
       const t = l.respawnAt - this.mt, dead = l.respawnAt >= REBIRTH.phase;

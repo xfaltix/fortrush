@@ -11,7 +11,7 @@ import { input, unlock } from './input.js';
 import { settings, K as KB } from './settings.js';
 import { net, send, on } from './net.js';
 import * as SFX from './audio.js';
-import { DuoMixin, DOWN } from './duo.js';
+import { DuoMixin, DOWN, MODES } from './duo.js';
 import { RebirthMixin } from './rebirth.js';
 
 const PR = 0.4, PH = 1.8;
@@ -96,7 +96,7 @@ export class Match {
     this.selfId = opts.selfId;
     this.hostId = opts.hostId;
     this.online = opts.online;
-    this.duo = opts.mode === 'duos'; this.rebirth = opts.mode === 'rebirth';
+    const MD = MODES[opts.mode] || MODES.solo; this.teamSize = MD.team; this.duo = MD.team > 1; this.rebirth = !!MD.rebirth; // duo = Team-Modus (2 oder 3)
     this.reviving = null; this.nearDown = null;
     this.ents = new Map();
     this.items = new Map();
@@ -167,7 +167,7 @@ export class Match {
     const roster = this.opts.roster;
     for (const p of roster) {
       const e = new Ent(p.id, p.name, p.skin, { local: p.id === this.selfId });
-      e.team = this.duo && Number.isFinite(p.team) ? p.team : NaN; e.noFill = !!p.nf;
+      e.team = this.duo && Number.isFinite(p.team) ? p.team : NaN; e.noFill = !!p.nf; e.mates = [];
       this.ents.set(p.id, e);
       this.root.add(e.avatar.root);
       if (e.isLocal) e.avatar.root.visible = false;
@@ -184,6 +184,7 @@ export class Match {
       const ang = r() * Math.PI * 2, d = r() * poi.r;
       e.ai.land = { x: poi.x + Math.cos(ang) * d, z: poi.z + Math.sin(ang) * d };
       if (r() < 0.25) e.ai.land = { x: (r() - 0.5) * MAP_SIZE * 0.8, z: (r() - 0.5) * MAP_SIZE * 0.8 };
+      e.mates = [];
       this.ents.set(e.id, e);
       this.bots.push(e);
       this.root.add(e.avatar.root);
@@ -378,6 +379,7 @@ export class Match {
       const e = this.ents.get(peer);
       if (e && (e.alive || e.waiting)) { e.alive = e.waiting = false; e.avatar.root.visible = false; this.addFeed(`<b>${esc(e.name)}</b> left the match`); }
       this.electHost();
+      this.checkEnd();
     };
     net.onJoin = () => {};
   }
@@ -468,7 +470,6 @@ export class Match {
     if (k && k.isLocal && v !== k) { this.stats.kills++; this.sprites.onKill(); this.hud.elimBanner(v.name); SFX.sfxElim(); trackElimination(this, v); }
     const back = this.rebirth && this.rebirthDeath(v, k);
     if (v.isLocal && !back) this.onLocalDeath(k);
-    else if (this.duo && v === this.local.mate && !this.local.alive && !this.over) { this.result.place = this.aliveTeams().size + 1; this.result.mateAlive = false; this.hud.showDeath(this.result); }
     this.checkEnd();
   }
   dropOnDeath(v) {
@@ -486,20 +487,25 @@ export class Match {
     this.dropItems(list.map((it, i) => ({ id: `d${v.id}_${Math.floor(this.mt)}_${i}`, ...it, ...this.scatterPos(base, i, list.length) })));
   }
   onLocalDeath(killer) {
-    const mateAlive = this.duo && !!this.local.mate?.alive && !this.local.mate.downed;
-    const place = mateAlive ? null : (this.duo ? this.aliveTeams().size + (this.local.mate?.alive ? 0 : 1) : this.aliveCount() + 1);
+    const mateAlive = this.duo && this.local.mates.some((m) => this.standing(m) || m.waiting);
+    const place = mateAlive ? null : this.duo ? this.otherTeams() + 1 : this.aliveCount() + 1;
     if (this.editing) this.endEdit(false);
     this.buildMode = false;
     this.world.builds.showGhost(null);
     this.result = { place, mateAlive, killer: killer && killer !== this.local ? killer.name : null, kills: this.stats.kills };
-    this.spectate = mateAlive ? this.local.mate : killer && killer !== this.local && killer.alive ? killer : null;
+    this.spectate = mateAlive ? this.nearestMate(this.local, (m) => this.standing(m)) : killer && killer !== this.local && killer.alive ? killer : null;
     this.hud.showDeath(this.result);
-    if (this.rebirth) this.settleRebirth(place);
+    if (this.rebirth && place) this.settleRebirth(place); // im Trio erst, wenn das ganze Team raus ist
     unlock();
   }
   checkEnd() {
     const l = this.local;
-    const won = this.duo ? (l.alive || l.mate?.alive) && this.aliveTeams().size <= 1 : l && (l.alive || l.waiting) && this.aliveCount() <= 1;
+    const won = this.duo ? (this.teamIn(l) || l.mates.some((m) => this.teamIn(m))) && this.aliveTeams().size <= 1 : l && (l.alive || l.waiting) && this.aliveCount() <= 1;
+    // ich bin schon raus und jetzt auch der Letzte aus meinem Team
+    if (!won && !this.over && this.duo && this.result?.mateAlive && !l.mates.some((m) => this.teamIn(m))) {
+      this.result.mateAlive = false; this.result.place = this.otherTeams() + 1; this.hud.showDeath(this.result);
+      if (this.rebirth) this.settleRebirth(this.result.place);
+    }
     if (won && !this.over) {
       this.over = true;
       this.result = { place: 1, kills: this.stats.kills, victory: true };
@@ -1357,6 +1363,7 @@ export class Match {
     for (const b of this.bots) {
       if (!b.alive) continue;
       const ai = b.ai;
+      if (this.duo) ai.lead = this.leadOf(b);
       if (b.phase === 'bus') {
         this.busPos(mt, b.pos);
         if (ai.lead && !ai.lead.isBot && ai.jumpAt > 1e8 && ai.lead.phase !== 'bus') ai.jumpAt = mt + 0.5; // springt mit dem Partner ab
@@ -1364,7 +1371,7 @@ export class Match {
         continue;
       }
       if (b.phase === 'sky' || b.phase === 'glide') {
-        if (ai.lead && !ai.lead.isBot && ai.lead.alive && ai.lead.phase !== 'bus') ai.land = { x: ai.lead.pos.x + 2.5, z: ai.lead.pos.z + 2.5 };
+        if (ai.lead && !ai.lead.isBot && ai.lead.alive && ai.lead.phase !== 'bus') ai.land = { x: ai.lead.pos.x + 2.5 * (ai.slot || 1), z: ai.lead.pos.z + 2.5 };
         const dx = ai.land.x - b.pos.x, dz = ai.land.z - b.pos.z, d = Math.hypot(dx, dz);
         b.yaw = Math.atan2(-dx, -dz);
         b.dive = d < 120 ? 1 : 0.4;
@@ -1422,7 +1429,7 @@ export class Match {
         }
         if (wi) ai.goal = { x: wi.x, z: wi.z, item: wi.id };
       }
-      if (ai.help && b.mate) ai.goal = { x: b.mate.pos.x, z: b.mate.pos.z };
+      if (ai.help) ai.goal = { x: ai.help.pos.x, z: ai.help.pos.z };
       // heal when safe
       if (mt - ai.lastHurt > 7 && !ai.target) { if (b.hp < 100) b.hp = Math.min(100, b.hp + 8); else if (b.shield < 50 && Math.random() < 0.3) b.shield = Math.min(100, b.shield + 10); }
       // stuck check
@@ -1641,7 +1648,7 @@ export class Match {
     const l = this.local;
     let target = l;
     if (!l.alive || this.over) {
-      if (!l.alive && this.duo && l.mate?.alive) this.spectate = l.mate;
+      if (!l.alive && this.duo && !(this.spectate?.alive && this.sameTeam(this.spectate, l))) this.spectate = this.nearestMate(l, (m) => this.standing(m)) || this.nearestMate(l, (m) => m.alive) || this.spectate;
       if (this.spectate && this.spectate.alive) target = this.spectate;
       else if (!l.alive) { const alive = [...this.ents.values()].filter((e) => e.alive && e.phase !== 'bus'); this.spectate = alive.length ? alive[Math.floor(Math.random() * alive.length)] : null; if (this.spectate) target = this.spectate; }
     }
@@ -1727,7 +1734,7 @@ export class Match {
   // debugging text for automated testing
   toText() {
     const l = this.local;
-    return JSON.stringify({ mt: +this.mt.toFixed(1), phase: l.phase, pos: [l.pos.x.toFixed(1), l.pos.y.toFixed(1), l.pos.z.toFixed(1)], hp: l.hp, shield: l.shield, build: this.buildMode, edit: this.editing ? { key: this.editing.piece.key, sel: this.editing.sel, hover: this.editing.hover } : this.editTarget ? { target: this.editTarget.key } : null, alive: this.aliveCount(), downed: !!l.downed, lives: l.lives, waiting: !!l.waiting, mate: l.mate ? { name: l.mate.name, alive: l.mate.alive, downed: !!l.mate.downed, hp: Math.round(l.mate.hp) } : null, slots: this.inv.slots.map((s) => s && s.type), mats: this.inv.mats, storm: { r: this.storm.state.r.toFixed(0), status: this.storm.state.status } });
+    return JSON.stringify({ mt: +this.mt.toFixed(1), phase: l.phase, pos: [l.pos.x.toFixed(1), l.pos.y.toFixed(1), l.pos.z.toFixed(1)], hp: l.hp, shield: l.shield, build: this.buildMode, edit: this.editing ? { key: this.editing.piece.key, sel: this.editing.sel, hover: this.editing.hover } : this.editTarget ? { target: this.editTarget.key } : null, alive: this.aliveCount(), downed: !!l.downed, lives: l.lives, waiting: !!l.waiting, mates: l.mates.map((m) => ({ name: m.name, alive: m.alive, downed: !!m.downed, waiting: !!m.waiting, hp: Math.round(m.hp) })), slots: this.inv.slots.map((s) => s && s.type), mats: this.inv.mats, storm: { r: this.storm.state.r.toFixed(0), status: this.storm.state.status } });
   }
 }
 

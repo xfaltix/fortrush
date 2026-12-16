@@ -306,7 +306,7 @@ function unblock(k) { delete S.blocked[k]; save(); click(); render(); }
 function invite(k) {
   const L = lobby(); if (!L) return;
   if (!myCode()) applyCode('p' + Math.random().toString(36).slice(2, 7));
-  L.partner = k; // im Duo zusammen ins Team
+  L.partners = [...L.partners.filter((x) => x !== k), k].slice(-4); // in Team-Modi zusammen ins Team
   const ok = sendTo('inv', { n: meName(), c: myCode() }, k);
   toast(S.friends[k]?.n || k, ok ? 'was invited to your lobby.' : 'could not be reached.'); click();
 }

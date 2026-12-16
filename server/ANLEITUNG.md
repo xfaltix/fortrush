@@ -18,7 +18,7 @@ Ab dann zählen nur noch Ergebnisse, die der Server geprüft hat. Bisherige Punk
 
 ## Was der Server prüft
 
-- Jedes Match zählt pro Spieler genau einmal, und pro Match gibt es nur einen Sieger.
+- Jedes Match zählt pro Spieler genau einmal, und pro Match gewinnt nur ein Spieler oder ein Trio.
 - Höchstens 2 Respawns, jeweils frühestens nach 20 Sekunden und nur bis 5:30.
 - Eliminierungen von echten Spielern zählen nur, wenn der Gegner im selben Match angemeldet war. Hat er sein Ergebnis schon gemeldet, muss es dazu passen.
 - Punkte, Rang und K/D rechnet nur der Server.
