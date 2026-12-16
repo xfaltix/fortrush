@@ -9,11 +9,19 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Noto+Sans:ital,wght@0,400;0,600;0,700;0,800;1,800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-} }
+<script>
+  // Bei jedem Seitenaufruf CSS und JS neu laden
+  const v = '?v=' + Date.now();
+  document.querySelector('link[href^="style.css"]').href = 'style.css' + v;
+  const imports = {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  };
+  for (const m of ['account','atmosphere','audio','building','challenges','character','charmesh','config','cull','dialogskin','friends','game','hud','icons','input','inventory','lobby','lobbyskin','lockerskin','main','mobile','models','modeselect','nature','net','pauseskin','props','settings','settingsskin','settingsui','sprites','storm','textures','util','world']) imports['./js/' + m + '.js'] = './js/' + m + '.js' + v;
+  const map = document.createElement('script');
+  map.type = 'importmap';
+  map.textContent = JSON.stringify({ imports });
+  document.head.appendChild(map);
 </script>
 </head>
 <body>
@@ -26,6 +34,6 @@
   <div class="ld-bar"><i id="load-bar"></i></div>
   <div class="ld-txt" id="load-txt">Loading…</div>
 </div>
-<script type="module" src="js/main.js"></script>
+<script type="module">import('./js/main.js' + v);</script>
 </body>
 </html>
