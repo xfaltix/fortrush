@@ -46,6 +46,7 @@ export class World {
     this.lootPoints = [];
     this.chestPoints = [];
     this.builds = new BuildSystem(scene);
+    this.builds.heightAt = (x, z) => this.heightAt(x, z);
     this.buildHeights();
     this.makeGroundTextures();
     this.buildTerrainMesh();
