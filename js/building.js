@@ -604,6 +604,14 @@ export class BuildSystem {
   ceilingAt(x, z, y) {
     let best = Infinity;
     for (const p of this.nearby(x, z, 0)) {
+      if (p.type === 'stair') {
+        // underside of a ramp slab counts as ceiling as well (jumping / climbing from below must not go through it)
+        const s = this.surfaceAt(p, x, z);
+        if (s === -Infinity) continue;
+        const u = s - 0.3;
+        if (u >= y && u < best) best = u;
+        continue;
+      }
       if (p.type !== 'floor') continue;
       const b = p.box;
       if (x < b[0] || x > b[3] || z < b[2] || z > b[5]) continue;
