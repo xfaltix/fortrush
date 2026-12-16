@@ -61,25 +61,25 @@ export const MAT_BUILD_TIME = { wood: 0.35, stone: 0.6, metal: 0.9 };
 
 // POIs mapped from the island layout (normalized 0..1 coords, image space)
 export const POIS = [
-  { name: 'Scrap Station', u: 0.19, v: 0.11, kind: 'junk', r: 30 },
-  { name: 'Cursed Cliffs', u: 0.15, v: 0.23, kind: 'haunted', r: 32 },
+  { name: 'Scrap Station', u: 0.19, v: 0.11, kind: 'junk', r: 38 },
+  { name: 'Cursed Cliffs', u: 0.15, v: 0.23, kind: 'haunted', r: 40 },
   { name: 'Sunny Estates', u: 0.28, v: 0.31, kind: 'suburb', r: 46 },
-  { name: 'Fancy Shores', u: 0.09, v: 0.45, kind: 'villa', r: 36 },
+  { name: 'Fancy Shores', u: 0.09, v: 0.45, kind: 'villa', r: 44 },
   { name: 'Crystal Lake', u: 0.42, v: 0.36, kind: 'lake', r: 60 },
   { name: 'Outlaw Acres', u: 0.53, v: 0.21, kind: 'farm', r: 44 },
   { name: 'Whispering Woods', u: 0.80, v: 0.27, kind: 'woods', r: 60 },
-  { name: 'Tomato Village', u: 0.66, v: 0.34, kind: 'town', r: 30 },
-  { name: 'Solitary Lodge', u: 0.88, v: 0.42, kind: 'lodge', r: 32 },
-  { name: 'Dusty Warehouse', u: 0.58, v: 0.47, kind: 'depot', r: 36 },
-  { name: 'Uptown Towers', u: 0.36, v: 0.49, kind: 'city', r: 46 },
-  { name: 'Market Row', u: 0.74, v: 0.53, kind: 'retail', r: 40 },
-  { name: 'Greasy Gardens', u: 0.22, v: 0.61, kind: 'town', r: 38 },
-  { name: 'Rocky Shafts', u: 0.36, v: 0.66, kind: 'mine', r: 34 },
-  { name: 'Salty Springside', u: 0.56, v: 0.63, kind: 'suburb', r: 34 },
+  { name: 'Tomato Village', u: 0.66, v: 0.34, kind: 'town', r: 38 },
+  { name: 'Solitary Lodge', u: 0.88, v: 0.42, kind: 'lodge', r: 38 },
+  { name: 'Dusty Warehouse', u: 0.58, v: 0.47, kind: 'depot', r: 46 },
+  { name: 'Uptown Towers', u: 0.36, v: 0.49, kind: 'city', r: 52 },
+  { name: 'Market Row', u: 0.74, v: 0.53, kind: 'retail', r: 46 },
+  { name: 'Greasy Gardens', u: 0.22, v: 0.61, kind: 'town', r: 44 },
+  { name: 'Rocky Shafts', u: 0.36, v: 0.66, kind: 'mine', r: 38 },
+  { name: 'Salty Springside', u: 0.56, v: 0.63, kind: 'suburb', r: 42 },
   { name: 'Fallen Fields', u: 0.60, v: 0.76, kind: 'farm', r: 44 },
   { name: 'Misty Marsh', u: 0.83, v: 0.79, kind: 'swamp', r: 54 },
-  { name: 'Flushworks Factory', u: 0.37, v: 0.88, kind: 'factory', r: 36 },
-  { name: 'Frosty Peak', u: 0.84, v: 0.12, kind: 'snow', r: 34 },
+  { name: 'Flushworks Factory', u: 0.37, v: 0.88, kind: 'factory', r: 46 },
+  { name: 'Frosty Peak', u: 0.84, v: 0.12, kind: 'snow', r: 40 },
 ];
 // Schneegebiet (Biom) im Nordosten der Insel: Zentrum in UV-Koordinaten, Radius in Metern
 export const SNOW = { u: 0.83, v: 0.13, r: 150 };
