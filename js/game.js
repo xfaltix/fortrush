@@ -818,12 +818,34 @@ export class Match {
       W.collide(test, PR, PH);
       if (Math.hypot(test.x - px, test.z - pz) > 0.25) continue;
       if (W.groundAt(test.x, test.z, h + 0.3, 0.3) < h - 0.3) continue;
+      // the way there has to be free as well: up from where you are, then across onto the ledge
+      if (this.mantleBlocked(e.pos, test.x, h, test.z)) continue;
       e.mantle = { t: 0, dur: 0.24 + rel * 0.13, fx: e.pos.x, fy: e.pos.y, fz: e.pos.z, tx: test.x, ty: h, tz: test.z };
       e.vel.set(0, 0, 0); e.slide = null;
       e.mantles = (e.mantles || 0) + 1;
       if (e.isLocal) SFX.sfxMantle();
       return true;
     }
+    return false;
+  }
+  // is a wall, floor, ramp or roof in the way of a mantle? (the animation itself has no collision, so check up front)
+  mantleBlocked(from, tx, ty, tz) {
+    const B = this.world.builds;
+    // does a build piece cover the point (x,z) anywhere between the heights lo and hi?
+    const solid = (x, z, lo, hi) => B.nearby(x, z, 1).some((p) => {
+      if (p.type === 'stair' || p.type === 'cone') {
+        const s = B.surfaceAt(p, x, z);
+        return s !== -Infinity && s > lo && s - 0.3 < hi;
+      }
+      return (p.subBoxes || [p.box]).some((b) => x > b[0] && x < b[3] && z > b[2] && z < b[5] && b[4] > lo && b[1] < hi);
+    });
+    const top = ty + PH - 0.05, r = PR * 0.75;
+    // 1) straight up: the whole body width, so nothing above (or already around) the head gets skipped
+    for (const [ox, oz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]])
+      if (solid(from.x + ox, from.z + oz, from.y + 0.6, top)) return true;
+    // 2) across at ledge height, in steps smaller than a wall is thick
+    const dx = tx - from.x, dz = tz - from.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.1));
+    for (let i = 1; i <= n; i++) if (solid(from.x + dx * i / n, from.z + dz * i / n, ty + 0.3, top)) return true;
     return false;
   }
   updateMantle(e, dt) {
