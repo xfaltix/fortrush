@@ -81,6 +81,11 @@ export class Match {
   constructor(app, opts) {
     this.app = app;
     this.scene = app.scene; this.camera = app.camera; this.world = app.world; this.hud = app.hud;
+    this.world.builds.onCollapse = (p) => {
+      const c = p.mat === 'wood' ? 0xa87a4a : p.mat === 'stone' ? 0x9a6050 : 0xa0a8b0;
+      this.burst(_v.set((p.box[0] + p.box[3]) / 2, (p.box[1] + p.box[4]) / 2, (p.box[2] + p.box[5]) / 2), c, 6, 4, 0.6);
+      SFX.sfxBuild(p.mat, { x: _v.x, y: _v.y, z: _v.z });
+    };
     this.opts = opts;
     this.seed = opts.seed;
     this.rand = mulberry32(opts.seed);
@@ -579,6 +584,7 @@ export class Match {
     if (broadcast) send('bdmg', { k: key, d });
     if (p.hp <= 0) {
       this.world.builds.remove(key);
+      this.world.builds.queueSupportCheck(p);
       const c = p.mat === 'wood' ? 0xa87a4a : p.mat === 'stone' ? 0x9a6050 : 0xa0a8b0;
       this.burst(_v.set((p.box[0] + p.box[3]) / 2, (p.box[1] + p.box[4]) / 2, (p.box[2] + p.box[5]) / 2), c, 10, 5, 0.7);
     }
