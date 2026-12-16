@@ -15,6 +15,7 @@ const N = 320; // terrain segments
 const CELL = MAP_SIZE / N;
 const WORLD_SEED = 1337;
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const LAKE_ISLAND_R = 16, LAKE_ISLAND_SLOPE = 10; // flat island radius + shore slope (m)
 
 const ROADS = [
   ['Scrap Station', 'Cursed Cliffs'], ['Cursed Cliffs', 'Sunny Estates'], ['Sunny Estates', 'Crystal Lake'], ['Sunny Estates', 'Fancy Shores'],
@@ -104,8 +105,12 @@ export class World {
       if (d > p.r + blend) continue;
       if (p.kind === 'lake') {
         const lvl = p.level;
-        if (d < p.r) h = lvl - 0.6 - 5 * smooth(1 - d / p.r);
-        else h = h + (lvl + 0.4 - h) * smooth(1 - (d - p.r) / blend);
+        if (d < p.r) {
+          h = lvl - 0.6 - 5 * smooth(1 - d / p.r);
+          // island in the middle of the lake: flat at house level, sloping into the water
+          const isl = d <= LAKE_ISLAND_R ? 1 : smooth(clamp(1 - (d - LAKE_ISLAND_R) / LAKE_ISLAND_SLOPE, 0, 1));
+          h += (lvl - h) * isl;
+        } else h = h + (lvl + 0.4 - h) * smooth(1 - (d - p.r) / blend);
         continue;
       }
       const w = d < p.r ? 1 : smooth(1 - (d - p.r) / blend);
@@ -543,35 +548,34 @@ export class World {
       const plans = [];
       const k = p.kind;
       const pick = (arr) => arr[Math.floor(rand() * arr.length)];
-      let count = 5, sizes = [[3, 3], [3, 2], [2, 3], [4, 3]], floorsR = [1, 2], mats = ['wood', 'stone'], roof = 'cone';
-      if (k === 'city') { count = 9; sizes = [[3, 3], [4, 3], [3, 4]]; floorsR = [3, 4, 5]; mats = ['stone', 'metal', 'stone']; roof = 'flat'; }
-      else if (k === 'suburb') { count = 8; floorsR = [2, 2, 1]; }
-      else if (k === 'town' || k === 'retail') { count = 7; floorsR = [1, 2, 2]; mats = ['stone', 'wood', 'metal']; roof = 'flat'; }
-      else if (k === 'depot' || k === 'factory') { count = k === 'depot' ? 3 : 2; sizes = [[5, 4], [6, 4]]; floorsR = [2]; mats = ['metal']; roof = 'flat'; }
-      else if (k === 'farm') { count = 4; sizes = [[4, 5], [3, 3]]; floorsR = [1, 2]; mats = ['wood']; }
-      else if (k === 'villa') { count = 5; sizes = [[4, 3], [3, 4]]; floorsR = [2]; mats = ['metal', 'stone']; roof = 'flat'; }
-      else if (k === 'woods') { count = 2; floorsR = [1]; mats = ['wood']; }
-      else if (k === 'lodge') { count = 3; sizes = [[2, 2], [3, 3]]; floorsR = [1, 2, 4]; mats = ['wood']; }
-      else if (k === 'swamp') { count = 5; sizes = [[2, 3], [3, 2]]; floorsR = [1]; mats = ['wood']; }
-      else if (k === 'haunted') { count = 4; sizes = [[2, 4], [3, 3]]; floorsR = [1, 2]; mats = ['stone']; }
-      else if (k === 'mine') { count = 4; sizes = [[2, 2], [3, 2]]; floorsR = [1]; mats = ['stone', 'wood']; roof = 'flat'; }
-      else if (k === 'junk') { count = 2; sizes = [[2, 3]]; floorsR = [1]; mats = ['metal']; roof = 'flat'; }
-      else if (k === 'lake') { count = 2; sizes = [[3, 3]]; floorsR = [1, 2]; mats = ['wood']; }
-      else if (k === 'snow') { count = 6; sizes = [[3, 3], [3, 2], [2, 3], [4, 3]]; floorsR = [1, 2]; mats = ['wood', 'wood', 'stone']; roof = 'cone'; }
+      let count = 9, sizes = [[3, 3], [3, 2], [2, 3], [4, 3]], floorsR = [1, 2], mats = ['wood', 'stone'], roof = 'cone';
+      if (k === 'city') { count = 16; sizes = [[3, 3], [4, 3], [3, 4]]; floorsR = [3, 4, 5]; mats = ['stone', 'metal', 'stone']; roof = 'flat'; }
+      else if (k === 'suburb') { count = 14; floorsR = [2, 2, 1]; }
+      else if (k === 'town' || k === 'retail') { count = 12; floorsR = [1, 2, 2]; mats = ['stone', 'wood', 'metal']; roof = 'flat'; }
+      else if (k === 'depot' || k === 'factory') { count = k === 'depot' ? 6 : 5; sizes = [[5, 4], [6, 4]]; floorsR = [2]; mats = ['metal']; roof = 'flat'; }
+      else if (k === 'farm') { count = 8; sizes = [[4, 5], [3, 3]]; floorsR = [1, 2]; mats = ['wood']; }
+      else if (k === 'villa') { count = 9; sizes = [[4, 3], [3, 4]]; floorsR = [2]; mats = ['metal', 'stone']; roof = 'flat'; }
+      else if (k === 'woods') { count = 6; floorsR = [1]; mats = ['wood']; }
+      else if (k === 'lodge') { count = 6; sizes = [[2, 2], [3, 3]]; floorsR = [1, 2, 4]; mats = ['wood']; }
+      else if (k === 'swamp') { count = 9; sizes = [[2, 3], [3, 2]]; floorsR = [1]; mats = ['wood']; }
+      else if (k === 'haunted') { count = 8; sizes = [[2, 4], [3, 3]]; floorsR = [1, 2]; mats = ['stone']; }
+      else if (k === 'mine') { count = 8; sizes = [[2, 2], [3, 2]]; floorsR = [1]; mats = ['stone', 'wood']; roof = 'flat'; }
+      else if (k === 'junk') { count = 6; sizes = [[2, 3]]; floorsR = [1]; mats = ['metal']; roof = 'flat'; }
+      else if (k === 'lake') { count = 1; sizes = [[3, 3]]; floorsR = [1, 2]; mats = ['wood']; }
+      else if (k === 'snow') { count = 10; sizes = [[3, 3], [3, 2], [2, 3], [4, 3]]; floorsR = [1, 2]; mats = ['wood', 'wood', 'stone']; roof = 'cone'; }
       const rects = [];
       let tries = 0;
-      while (plans.length < count && tries++ < 200) {
+      while (plans.length < count && tries++ < 400) {
         const [w, d] = pick(sizes);
         let cx, cz;
         if (k === 'lake') {
-          const a = rand() * Math.PI * 2;
-          cx = p.x + Math.cos(a) * p.r * 0.25; cz = p.z + Math.sin(a) * p.r * 0.25;
+          cx = p.x; cz = p.z; // one single house in the middle of the lake island
         } else {
-          const a = rand() * Math.PI * 2, rr = Math.sqrt(rand()) * (p.r - Math.max(w, d) * T * 0.7);
+          const a = rand() * Math.PI * 2, rr = Math.max(0, Math.sqrt(rand()) * (p.r - Math.max(w, d) * T * 0.5));
           cx = p.x + Math.cos(a) * rr; cz = p.z + Math.sin(a) * rr;
         }
         const ix0 = Math.floor(cx / T - w / 2), iz0 = Math.floor(cz / T - d / 2);
-        const r = [ix0 - 2, iz0 - 2, ix0 + w + 2, iz0 + d + 2];
+        const r = [ix0 - 1, iz0 - 1, ix0 + w + 1, iz0 + d + 1]; // 1 tile margin each side = 8 m between houses
         if (rects.some((o) => !(r[2] <= o[0] || r[0] >= o[2] || r[3] <= o[1] || r[1] >= o[3]))) continue;
         rects.push(r);
         plans.push([ix0, iz0, w, d, pick(floorsR), pick(mats)]);
@@ -595,7 +599,7 @@ export class World {
         const x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr;
         if (this.insideFootprint(x, z)) continue;
         const y = this.heightAt(x, z);
-        if (y < 0.6) continue;
+        if (y < 0.6 || y < this.waterLevelAt(x, z) + 0.3) continue; // never on the lake / sea bed
         this.lootPoints.push([x, y + 0.15, z]);
       }
     }
