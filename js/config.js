@@ -110,6 +110,7 @@ export const SKINS = [
   { name: 'Raven', top: 0x1a1a24, pants: 0x14141c, skin: 0x3a3a50, hair: 0x101018, helmet: 0x20202a, accent: 0x9050ff },
   { name: 'Skull', top: 0x101014, pants: 0x101014, skin: 0xeeeeee, hair: 0x101010, helmet: null, accent: 0xffffff },
   { name: 'Hopefull', top: 0x174b91, pants: 0x171a20, skin: 0xe8b99c, hair: 0x087fc9, helmet: 0x242832, accent: 0x20bde8 },
+  { name: 'Nyra', top: 0x3f5590, pants: 0x1c1c22, skin: 0xf2c4a0, hair: 0x4f86e0, helmet: null, accent: 0xd9a63a },
 ];
 
 export const BOT_NAMES = [

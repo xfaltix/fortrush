@@ -7,7 +7,7 @@ import { makeItemModel, makeChestModel, makeBus } from './models.js';
 import { Storm } from './storm.js';
 import { Sprites } from './sprites.js';
 import { BuildSystem } from './building.js';
-import { input, unlock, edgeTurn } from './input.js';
+import { input, unlock } from './input.js';
 import { settings, K as KB } from './settings.js';
 import { net, send, on } from './net.js';
 import * as SFX from './audio.js';
@@ -1090,14 +1090,13 @@ export class Match {
     const mt = this.mt;
     const K = input.keys, P = input.pressed;
     const B0 = this.world.builds;
-    if (!l.alive) { if (this.emote) this.stopEmote(); return; }
-    // camera look
+    // Umschauen: nur die Maus dreht die Kamera. Nach dem Match und nach einem Ruckler bleibt sie stehen.
     const sens = 0.0022 * settings.sens * (this.aiming ? (this.curItem() && WEAPONS[this.curItem().type]?.scope ? 0.55 : 1) * settings.adsSens : 1);
-    if (!this.mapOpen && !this.paused && !this.invOpen && !this.wheel) {
-      const [ex, ey] = this.editing ? [0, 0] : edgeTurn(dt);
-      this.camYaw -= (input.dx + ex) * sens;
-      this.camPitch = clamp(this.camPitch - (input.dy + ey) * sens * (settings.invertY ? -1 : 1), -1.35, 1.25);
+    if (!this.mapOpen && !this.paused && !this.invOpen && !this.wheel && !this.over && !this.app.hitch) {
+      this.camYaw -= input.dx * sens;
+      this.camPitch = clamp(this.camPitch - input.dy * sens * (settings.invertY ? -1 : 1), -1.35, 1.25);
     }
+    if (!l.alive) { if (this.emote) this.stopEmote(); return; }
     if (!this.emote) { l.yaw = this.camYaw; l.pitch = this.camPitch; }
     const fwd = (K.has(KB.forward) ? 1 : 0) - (K.has(KB.back) ? 1 : 0);
     const str = (K.has(KB.right) ? 1 : 0) - (K.has(KB.left) ? 1 : 0);
@@ -1645,7 +1644,6 @@ export class Match {
       if (!l.alive && this.duo && l.mate?.alive) this.spectate = l.mate;
       if (this.spectate && this.spectate.alive) target = this.spectate;
       else if (!l.alive) { const alive = [...this.ents.values()].filter((e) => e.alive && e.phase !== 'bus'); this.spectate = alive.length ? alive[Math.floor(Math.random() * alive.length)] : null; if (this.spectate) target = this.spectate; }
-      this.camYaw += dt * 0.15;
     }
     const cur = this.curItem();
     const scope = this.aiming && cur && WEAPONS[cur.type]?.scope;

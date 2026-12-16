@@ -19,6 +19,7 @@ Kenney-Audio über [eturner58/game-assets](https://github.com/eturner58/game-ass
 
 | Ordner | Quelle |
 |---|---|
+| `people/` (alle Figuren: Körper, Haut, Augen, Haare, Kleidung) | [MakeHuman](http://www.makehumancommunity.org) (CC0), Dateien über [makehuman](https://github.com/makehumancommunity/makehuman) und [humanforge](https://github.com/abdulrehman043/humanforge). Haare „Straight with bangs“ von Cortu, „Short side part“ von culturalibre (beide CC0). Neu geformt, eingefärbt und angepasst. |
 | `car/` (sedan, suv, hatchback-sports, van, police, taxi, delivery, truck, cone) | eigene Modelle für Fortrush |
 | `survival/` (barrel, box-large, tent-canvas, campfire-pit, fence, tree-log, workbench, signpost) | eigene Modelle für Fortrush |
 | `furniture/` (bedDouble, bedSingle, bookcaseClosedWide, cabinetTelevision, cardboardBoxClosed, kitchenCabinet, kitchenFridge, kitchenStove, loungeChair, loungeSofa, pottedPlant, tableCoffee, tableRound, washer) | eigene Modelle für Fortrush |

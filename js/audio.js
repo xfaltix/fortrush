@@ -74,7 +74,7 @@ function tone(freq, vol, dec, type = 'sine', delay = 0, slide = 0) {
 // ---------------------------------------------------------------------------
 const SAMPLE_LIST = {
   ar: 1, scar: 1, smg: 1, pistol: 1, pump: 1, sniper: 1,
-  knockback: 1, ak47: 1, famas: 1, storm: 1,
+  tacpump: 1, knockback: 1, ak47: 1, famas: 1, storm: 1,
   far_rifle: 1, far_shotgun: 1, far_sniper: 1, far_pistol: 1,
   reload_ar: 1, reload_pistol: 1, pump_cock: 1,
   step_grass: 5, step_wood: 5, step_stone: 5,
@@ -95,7 +95,8 @@ function loadSamples() {
   for (const [name, n] of Object.entries(SAMPLE_LIST)) {
     for (let i = 0; i < n; i++) {
       const file = n > 1 ? name + i : name;
-      fetch(base + file + '.mp3').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+      const get = (ext) => fetch(base + file + ext).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)));
+      (name === 'tacpump' ? get('.mp3').catch(() => get('.wav')).catch(() => get('.ogg')) : get('.mp3')) // tacpump darf mp3, wav oder ogg sein
         .then((ab) => ctx.decodeAudioData(ab))
         .then((buf) => { trim(buf); (buffers[name] = buffers[name] || [])[i] = buf; })
         .catch(() => { /* keep procedural fallback */ });
@@ -214,10 +215,12 @@ const RATE = { zapotron: 1.35, tac: 1.24 };
 /** Gunshot. pos = shooter position (omit for the local player). */
 export function sfxShot(type, pos = null) {
   if (typeof pos === 'number') pos = null; // legacy signature
-  const g = GUN[type] || GUN.ar;
+  // Tactical Shotgun: assets/sfx/tacpump, unverändert abgespielt. Fehlt die Datei, klingt sie wie bisher (Pump-Sample).
+  const own = type === 'tac' && !!pick('tacpump');
+  const g = own ? ['tacpump', 'far_shotgun', 180, 0.8] : GUN[type] || GUN.ar;
   if (!pos) {
-    const ok = play(g[0], { vol: g[3], verb: 0.35, shot: true, rate: RATE[type] || 1 });
-    if (type === 'tac' && ok) { noiseHit(0.16, 3200, 0.04, 'bandpass', 2.5, 0.07); noiseHit(0.12, 2100, 0.05, 'bandpass', 2.5, 0.13); } // Verschluss
+    const ok = play(g[0], { vol: g[3], verb: 0.35, shot: true, jitter: !own, rate: own ? 1 : RATE[type] || 1 });
+    if (type === 'tac' && ok && !own) { noiseHit(0.16, 3200, 0.04, 'bandpass', 2.5, 0.07); noiseHit(0.12, 2100, 0.05, 'bandpass', 2.5, 0.13); } // Verschluss
     if (type === 'pump' && ok) play('pump_cock', { vol: 0.5, delay: 0.38, jitter: false });
     if (ok) return;
     return procShot(type, 1);
@@ -226,7 +229,7 @@ export function sfxShot(type, pos = null) {
   if (d > g[2]) return;
   // blend from the close recording to the mid-distance recording
   const far = d > 45;
-  const ok = play(far ? g[1] : g[0], { pos, vol: g[3] * (far ? 1.0 : 0.9), max: g[2], ref: 4, verb: 0.6, air: 110, rate: RATE[type] || 1 });
+  const ok = play(far ? g[1] : g[0], { pos, vol: g[3] * (far ? 1.0 : 0.9), max: g[2], ref: 4, verb: 0.6, air: 110, rate: own && !far ? 1 : RATE[type] || 1 });
   if (!ok) procShot(type, 1 / (1 + d * 0.06) * Math.max(0, 1 - d / g[2]));
 }
 function procShot(type, v) {

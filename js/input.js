@@ -12,7 +12,7 @@ export const input = {
   sensitivity: 1.0,
   enabled: false,
   canvas: null,
-  mx: -1, my: -1, inside: false, everLocked: false, lockFailed: false,
+  everLocked: false,
 };
 
 export function initInput(canvas) {
@@ -35,11 +35,6 @@ export function initInput(canvas) {
     release('Mouse' + e.button);
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  // cursor tracking for edge turning (used when the mouse cannot be locked)
-  window.addEventListener('pointermove', (e) => { input.mx = e.clientX; input.my = e.clientY; input.inside = true; });
-  document.addEventListener('mouseleave', () => { edgeOut(); });
-  window.addEventListener('mouseout', (e) => { if (!e.relatedTarget) edgeOut(); });
-  window.addEventListener('mouseover', () => { input.inside = true; });
   canvas.addEventListener('pointerdown', (e) => { try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* */ } });
   window.addEventListener('mousemove', (e) => {
     if (!input.enabled) return;
@@ -48,21 +43,23 @@ export function initInput(canvas) {
     moveMouse(e.movementX || 0, e.movementY || 0, e.timeStamp);
   });
   window.addEventListener('wheel', (e) => { if (input.enabled) input.wheel += Math.sign(e.deltaY); }, { passive: true });
-  document.addEventListener('pointerlockchange', () => { input.locked = document.pointerLockElement === canvas; if (input.locked) input.everLocked = true; held = null; skipUntil = performance.now() + 60; });
-  document.addEventListener('pointerlockerror', () => { input.lockFailed = true; });
+  document.addEventListener('pointerlockchange', () => { input.locked = document.pointerLockElement === canvas; if (input.locked) input.everLocked = true; held = null; flow = 0; input.dx = input.dy = 0; skipUntil = performance.now() + 60; });
 }
 
 // Browser melden bei gesperrter Maus ab und zu einen einzelnen riesigen Sprung, dann dreht sich die Figur plötzlich weg.
 // Ungewöhnlich große Sprünge zählen deshalb erst, wenn die nächste Bewegung sie bestätigt (gleiche Richtung, ähnliche Größe).
-let held = null, skipUntil = 0, lastMove = 0;
+let held = null, skipUntil = 0, lastMove = 0, flow = 0;
 export function moveMouse(x, y, t) {
   const gap = Math.max(1, t - lastMove), size = Math.hypot(x, y); lastMove = t;
   if (t < skipUntil || !size) return; // direkt nach dem Sperren kommt oft ein Scheinwert
+  if (gap > 120) flow = 0;
+  const limit = 45 + 3 * flow + 3.5 * Math.min(gap, 34); // flow = wie schnell die Maus gerade wirklich unterwegs ist
   if (held) {
     const h = held; held = null;
-    if (t - h.t < 70 && size > h.size * 0.25 && x * h.x + y * h.y > 0.6 * size * h.size) { input.dx += h.x + x; input.dy += h.y + y; return; }
+    if (t - h.t < 90 && size > h.size * 0.25 && x * h.x + y * h.y > 0.7 * size * h.size) { flow = Math.min(h.size, size); input.dx += h.x + x; input.dy += h.y + y; return; }
   }
-  if (size > 100 + 8 * Math.min(gap, 25)) { held = { x, y, size, t }; return; }
+  if (size > limit) { held = { x, y, size, t }; return; }
+  flow += (size - flow) * 0.35;
   input.dx += x; input.dy += y;
 }
 
@@ -81,35 +78,17 @@ export function release(code) {
 }
 
 export function tryLock() {
-  if (input.touch) return; // Touch: keine Maus-Sperre
+  if (input.touch || document.pointerLockElement) return; // Touch: keine Maus-Sperre
+  const c = input.canvas; if (!c.requestPointerLock) return;
+  // Rohe Mausdaten ohne Windows-Beschleunigung: damit entstehen die Sprünge gar nicht erst. Kann der Browser das nicht, normale Sperre.
+  const plain = () => { try { const p = c.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* */ } };
   try {
-    const p = input.canvas.requestPointerLock && input.canvas.requestPointerLock();
-    if (p && p.catch) p.catch(() => { input.lockFailed = true; });
-    else if (!input.canvas.requestPointerLock) input.lockFailed = true;
-  } catch (e) { input.lockFailed = true; }
+    const p = rawMouse ? c.requestPointerLock({ unadjustedMovement: true }) : plain();
+    if (p && p.catch) p.catch((e) => { if (e && e.name === 'NotSupportedError') { rawMouse = false; plain(); } });
+  } catch (e) { rawMouse = false; plain(); }
 }
+let rawMouse = true;
 export function unlock() { try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* */ } }
-
-function edgeOut() {
-  input.inside = false;
-}
-
-/** Edge turning: without mouse lock the cursor stops at the screen border, so the camera keeps
- *  turning while the cursor rests near (or beyond) the edge of the game. Returns pixel deltas. */
-export function edgeTurn(dt) {
-  // nur ein Notbehelf, wenn der Browser die Maus gar nicht sperren kann, und nie außerhalb des Fensters
-  if (input.touch || input.locked || input.everLocked || !input.lockFailed || !input.inside || !input.enabled || input.mx < 0) return [0, 0];
-  const W = innerWidth, H = innerHeight;
-  const zx = Math.max(40, W * 0.07), zy = Math.max(30, H * 0.07);
-  let ex = 0, ey = 0;
-  {
-    const x = input.mx, y = input.my;
-    if (x < zx) ex = -(1 - x / zx); else if (x > W - zx) ex = 1 - (W - x) / zx;
-    if (y < zy) ey = -(1 - y / zy) * 0.6; else if (y > H - zy) ey = (1 - (H - y) / zy) * 0.6;
-  }
-  const speed = 1100; // px per second at the very edge
-  return [Math.sign(ex) * ex * ex * speed * dt, Math.sign(ey) * ey * ey * speed * dt];
-}
 
 export function endFrame() {
   input.dx = input.dy = 0;

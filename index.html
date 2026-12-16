@@ -17,7 +17,7 @@
     "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
   };
-  for (const m of ['account','atmosphere','audio','building','challenges','character','charmesh','config','cull','dialogskin','friends','game','hud','icons','input','inventory','lobby','lobbyskin','lockerskin','main','mobile','models','modeselect','nature','net','pauseskin','props','settings','settingsskin','settingsui','sprites','storm','textures','util','world']) imports['./js/' + m + '.js'] = './js/' + m + '.js' + v;
+  for (const m of ['account','atmosphere','audio','building','challenges','character','charmesh','config','cull','dialogskin','duo','friends','game','hud','icons','input','inventory','lobby','lobbyscene','lobbyskin','lockerskin','main','mobile','models','modeselect','nature','net','pauseskin','people','props','ranked','rebirth','rebirthrules','settings','settingsskin','settingsui','sprites','storm','textures','util','world']) imports['./js/' + m + '.js'] = './js/' + m + '.js' + v;
   const map = document.createElement('script');
   map.type = 'importmap';
   map.textContent = JSON.stringify({ imports });

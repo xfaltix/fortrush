@@ -82,7 +82,7 @@ export const RebirthMixin = {
       inv.slots = [{ kind: 'weapon', type: 'ar', rarity: 0, qty: 1, mag: WEAPONS.ar.mag }, { kind: 'consumable', type: 'minishield', rarity: 1, qty: 2, mag: 0 }, null, null, null]; inv.sel = -1;
       for (const k in inv.ammo) inv.ammo[k] = 0; inv.ammo.medium = 60; for (const k in inv.mats) inv.mats[k] = 0; inv.mats.wood = 50;
       this.spectate = null; this.fireCd = 0.4;
-      const s = this.storm.state; this.camYaw = Math.atan2(-(s.nx - p[0]), -(s.nz - p[2])); this.camPitch = -0.35;
+      
       SFX.sfxBusHorn(); this.hud.toast(e.lives ? `You are back! ${e.lives} respawn left` : 'You are back! This is your last life');
     }
   },

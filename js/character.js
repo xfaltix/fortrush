@@ -40,14 +40,14 @@ export class Avatar {
     this.root = new THREE.Group();
     this.body = new THREE.Group();
     this.root.add(this.body);
-    const A = characterAssets(this.skinIdx, s), jx = A.look.fem ? 0.245 : 0.27;
+    const A = characterAssets(this.skinIdx, s), jx = A.jx ?? (A.look.fem ? 0.245 : 0.27);
     const bone = (parent, x, y, z) => { const o = new THREE.Bone(); o.position.set(x, y, z); parent.add(o); return o; };
     this.hips = bone(this.body, 0, 0.92, 0);
     this.spine = this.torsoG = bone(this.hips, 0, 0.1, 0);
     this.headG = bone(this.spine, 0, 0.62, 0);
-    this.lids = bone(this.headG, ...JOINT.lids);
+    this.lids = bone(this.headG, ...(A.lids ?? JOINT.lids)); this.lidK = A.lids ? 0.55 : 1; this.az = A.jx ? 0.42 : 1; // echte Körper halten die Arme näher am Körper
     this.mouth = new THREE.Object3D();
-    const arm = (sx) => { const sh = bone(this.spine, sx * jx, 0.5, 0), el = bone(sh, 0, -0.28, 0); return [sh, el, bone(el, 0, -0.25, 0)]; };
+    const arm = (sx) => { const sh = bone(this.spine, sx * jx, A.jy ?? 0.5, 0), el = bone(sh, 0, -0.28, 0); return [sh, el, bone(el, 0, -0.25, 0)]; };
     const leg = (sx) => { const th = bone(this.hips, sx * 0.105, -0.02, 0), kn = bone(th, 0, -0.42, 0); return [th, kn, bone(kn, 0, -0.41, 0)]; };
     [this.armL, this.elbowL, this.handL] = arm(-1); [this.armR, this.elbowR, this.handR] = arm(1);
     [this.legL, this.kneeL, this.footL] = leg(-1); [this.legR, this.kneeR, this.footR] = leg(1);
@@ -248,7 +248,7 @@ export class Avatar {
     this.wasAir = !!st.air || st.phase === 'glide';
     // blink
     this.blink -= dt;
-    this.lids.rotation.x = this.blink < 0.12 ? -0.62 * Math.sin((clamp(this.blink, 0, 0.12) / 0.12) * Math.PI) : 0;
+    this.lids.rotation.x = this.blink < 0.12 ? -0.62 * this.lidK * Math.sin((clamp(this.blink, 0, 0.12) / 0.12) * Math.PI) : 0;
     if (this.blink < 0) this.blink = 2 + Math.random() * 4;
     this.rest();
     const isPick = this.weaponType === 'pickaxe';
@@ -341,7 +341,7 @@ export class Avatar {
     } else {
       // idle stance, weight shifting
       const sway = Math.sin(this.t * 0.9) * 0.02;
-      const ls = st.unarmed ? 1 : 0.6; this.legL.rotation.set(0.1 + crouch * 0.95, 0.3, -0.13 * ls); this.legR.rotation.set(-0.07 + crouch * 0.95, -0.34, 0.15 * ls);
+      const ls = (st.unarmed ? 1 : 0.6) * (this.az < 1 ? 0.62 : 1); this.legL.rotation.set(0.1 + crouch * 0.95, 0.3, -0.13 * ls); this.legR.rotation.set(-0.07 + crouch * 0.95, -0.34, 0.15 * ls);
       this.footL.rotation.z = 0.1 * ls; this.footR.rotation.z = -0.12 * ls;
       this.kneeL.rotation.x = -0.16 - crouch * 1.55; this.kneeR.rotation.x = -0.1 - crouch * 1.55;
       this.footL.rotation.x = crouch * 0.6; this.footR.rotation.x = crouch * 0.6;
@@ -362,8 +362,8 @@ export class Avatar {
     const pitch = st.pitch || 0;
     const aSp = Math.min(1, sp);
     if (st.unarmed) {
-      const rl = 1 - aSp; this.armL.rotation.set(Math.sin(ph) * -0.7 * aSp - 0.06 * rl + breath * 0.02, 0.35 * rl, -0.24 * rl - 0.06); this.elbowL.rotation.set(0.2 + aSp * 0.6 + rl * 0.32, 0, 0.12 * rl);
-      this.armR.rotation.set(Math.sin(ph) * 0.7 * aSp - 0.06 * rl - breath * 0.02, -0.35 * rl, 0.24 * rl + 0.06); this.elbowR.rotation.set(0.2 + aSp * 0.6 + rl * 0.32, 0, -0.12 * rl);
+      const rl = 1 - aSp; this.armL.rotation.set(Math.sin(ph) * -0.7 * aSp - 0.06 * rl + breath * 0.02, 0.35 * rl, (-0.24 * rl - 0.06) * this.az); this.elbowL.rotation.set(0.2 + aSp * 0.6 + rl * 0.32, 0, 0.12 * rl);
+      this.armR.rotation.set(Math.sin(ph) * 0.7 * aSp - 0.06 * rl - breath * 0.02, -0.35 * rl, (0.24 * rl + 0.06) * this.az); this.elbowR.rotation.set(0.2 + aSp * 0.6 + rl * 0.32, 0, -0.12 * rl);
       this.gunPivot.visible = false;
     } else if (st.building) {
       this.armR.rotation.set(1.1 + pitch * 0.6, 0, -0.15); this.elbowR.rotation.x = 0.5;
