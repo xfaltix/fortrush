@@ -917,8 +917,8 @@ export class World {
     return g;
   }
 
-  collide(pos, radius, height) {
-    this.builds.collide(pos, radius, height);
+  collide(pos, radius, height, climb) {
+    this.builds.collide(pos, radius, height, climb);
     for (const r of this.resNearby(pos.x, pos.z, 1)) {
       if (r.box) {
         const b = r.box;
