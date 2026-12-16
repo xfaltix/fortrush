@@ -67,6 +67,11 @@ export class BuildSystem {
     this.scene = scene;
     this.pieces = new Map();
     this.grid = new Map(); // cellKey -> Set(piece)
+    this.edgeMap = new Map();
+    this.collapseQ = [];
+    this.falling = [];
+    this.heightAt = null;
+    this.onCollapse = null;
     this.groups = {};
     this.anim = [];
     this.tileGeoms = {};
@@ -406,6 +411,7 @@ export class BuildSystem {
     g.mesh.setColorAt(idx, _c.set(p.tint ?? 0xffffff));
     g.mesh.instanceColor.needsUpdate = true;
     this.pieces.set(key, p);
+    this.linkEdges(p);
     if (p.v && VARIANT_MASK[p.v]) this.computeSub(p, VARIANT_MASK[p.v]);
     const dec = this.decorBy.get(key);
     if (dec) for (const d of dec) { d.K.mesh.setMatrixAt(d.j, d.m); d.K.mesh.instanceMatrix.needsUpdate = true; }
@@ -423,6 +429,7 @@ export class BuildSystem {
     const p = this.pieces.get(key);
     if (!p) return null;
     this.pieces.delete(key);
+    this.unlinkEdges(p);
     _m.makeScale(0, 0, 0);
     p.group.mesh.setMatrixAt(p.idx, _m);
     p.group.mesh.instanceMatrix.needsUpdate = true;
@@ -439,7 +446,122 @@ export class BuildSystem {
     return p;
   }
 
+  edgeKeys(p) {
+    const { type, ix: x, iy: y, iz: z, dir } = p;
+    const hx = (a, b, c) => 'x' + a + ',' + b + ',' + c, hz = (a, b, c) => 'z' + a + ',' + b + ',' + c, v = (a, b, c) => 'v' + a + ',' + b + ',' + c;
+    if (type === 'wall') return dir === 0 ? [hx(x, y, z), hx(x, y + 1, z), v(x, y, z), v(x + 1, y, z)] : [hz(x, y, z), hz(x, y + 1, z), v(x, y, z), v(x, y, z + 1)];
+    const ring = [hx(x, y, z), hx(x, y, z + 1), hz(x, y, z), hz(x + 1, y, z)];
+    if (type !== 'stair') return ring;
+    ring.push([hx(x, y + 1, z + 1), hz(x + 1, y + 1, z), hx(x, y + 1, z), hz(x, y + 1, z)][dir & 3]);
+    return ring;
+  }
+  linkEdges(p) {
+    p.edges = this.edgeKeys(p);
+    for (const e of p.edges) { let s = this.edgeMap.get(e); if (!s) this.edgeMap.set(e, s = new Set()); s.add(p); }
+  }
+  unlinkEdges(p) {
+    if (!p.edges) return;
+    for (const e of p.edges) { const s = this.edgeMap.get(e); if (s) { s.delete(p); if (!s.size) this.edgeMap.delete(e); } }
+  }
+  neighborsOf(p) {
+    const out = [];
+    for (const e of p.edges) { const s = this.edgeMap.get(e); if (s) for (const q of s) if (q !== p && !out.includes(q)) out.push(q); }
+    return out;
+  }
+  anchored(p) {
+    if (p.world || !this.heightAt) return true;
+    const bottom = p.iy * H, x0 = p.ix * T, z0 = p.iz * T;
+    const pts = p.type === 'wall' ? (p.dir === 0 ? [[0, 0], [T / 2, 0], [T, 0]] : [[0, 0], [0, T / 2], [0, T]]) : [[T / 2, T / 2], [0, 0], [T, 0], [0, T], [T, T]];
+    let top = -Infinity;
+    for (const [dx, dz] of pts) top = Math.max(top, this.heightAt(x0 + dx, z0 + dz));
+    return top >= bottom - 0.6;
+  }
+  // BFS from p; returns { ok, seen }
+  reachesAnchor(p, seen = new Set(), limit = 900) {
+    const stack = [p]; seen.add(p);
+    let n = 0;
+    while (stack.length) {
+      const c = stack.pop();
+      if (this.anchored(c)) return { ok: true, seen };
+      if (++n > limit) return { ok: true, seen };
+      for (const q of this.neighborsOf(c)) if (!seen.has(q)) { seen.add(q); stack.push(q); }
+    }
+    return { ok: false, seen };
+  }
+  // after `removed` is gone: queue every piece that lost its connection, nearest first
+  queueSupportCheck(removed) {
+    if (!removed || !removed.edges) return;
+    const seeds = [];
+    for (const e of removed.edges) { const s = this.edgeMap.get(e); if (s) for (const q of s) if (!seeds.includes(q)) seeds.push(q); }
+    const bad = new Set(), good = new Set();
+    for (const sd of seeds) {
+      if (bad.has(sd) || good.has(sd) || sd.falling) continue;
+      const r = this.reachesAnchor(sd);
+      for (const q of r.seen) (r.ok ? good : bad).add(q);
+    }
+    if (!bad.size) return;
+    const order = [], seen = new Set();
+    let frontier = seeds.filter((q) => bad.has(q));
+    frontier.forEach((q) => seen.add(q));
+    while (frontier.length) {
+      frontier.sort((a, b) => a.iy - b.iy);
+      const next = [];
+      for (const q of frontier) { order.push(q); for (const n of this.neighborsOf(q)) if (bad.has(n) && !seen.has(n)) { seen.add(n); next.push(n); } }
+      frontier = next;
+    }
+    for (const q of bad) if (!seen.has(q)) order.push(q);
+    const step = Math.max(0.06, Math.min(0.2, 6 / order.length));
+    order.forEach((q, i) => { if (!q.collapsing) { q.collapsing = true; this.collapseQ.push({ key: q.key, t: 0.35 + i * step }); } });
+  }
+  drop(p) {
+    if (!p || this.pieces.get(p.key) !== p) return;
+    this.pieces.delete(p.key);
+    this.unlinkEdges(p);
+    for (const [cx, cz] of p.cells) { const s = this.grid.get(cx * 100000 + cz); if (s) s.delete(p); }
+    if (p.editMesh) { this.scene.remove(p.editMesh); p.editMesh = null; }
+    p.falling = { t: 0, ax: (Math.random() - 0.5) * 1.6, az: (Math.random() - 0.5) * 1.6 };
+    this.falling.push(p);
+  }
+  clearInstance(p) {
+    _m.makeScale(0, 0, 0);
+    p.group.mesh.setMatrixAt(p.idx, _m);
+    p.group.mesh.instanceMatrix.needsUpdate = true;
+    p.group.free.push(p.idx);
+    p.group.slots[p.idx] = null;
+    const dec = this.decorBy.get(p.key);
+    if (dec) for (const d of dec) { d.K.mesh.setMatrixAt(d.j, _m.makeScale(0, 0, 0)); d.K.mesh.instanceMatrix.needsUpdate = true; }
+    p.dead = true;
+  }
+  updateCollapse(dt) {
+    for (let i = this.collapseQ.length - 1; i >= 0; i--) {
+      const c = this.collapseQ[i];
+      c.t -= dt;
+      if (c.t > 0) continue;
+      this.collapseQ.splice(i, 1);
+      const p = this.pieces.get(c.key);
+      if (!p) continue;
+      p.collapsing = false;
+      if (this.reachesAnchor(p).ok) continue;
+      this.drop(p);
+      if (this.onCollapse) this.onCollapse(p);
+    }
+    for (let i = this.falling.length - 1; i >= 0; i--) {
+      const p = this.falling[i], f = p.falling;
+      f.t += dt;
+      this.pieceTransform(p, 1);
+      _p.y -= 0.5 * 16 * f.t * f.t;
+      _e.set(f.ax * f.t, 0, f.az * f.t);
+      _q.premultiply(new THREE.Quaternion().setFromEuler(_e));
+      const sc = Math.max(0.001, 1 - Math.max(0, f.t - 0.4) * 2.2);
+      _s.set(sc, sc, sc);
+      _m.compose(_p, _q, _s);
+      this.applyMatrix(p, _m);
+      if (f.t >= 0.85) { this.falling.splice(i, 1); this.clearInstance(p); }
+    }
+  }
+
   update(dt) {
+    this.updateCollapse(dt);
     for (let i = this.anim.length - 1; i >= 0; i--) {
       const p = this.anim[i];
       if (p.dead) { this.anim.splice(i, 1); continue; }
