@@ -64,6 +64,19 @@ class Ent {
   }
 }
 
+let glowTex = null, glowPlane = null, glowRing = null;
+function glowTexture() {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,.5)'); r.addColorStop(0.7, 'rgba(255,255,255,.14)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  glowTex = new THREE.CanvasTexture(c);
+  glowPlane = new THREE.PlaneGeometry(1, 1); glowPlane.userData.keep = true;
+  glowRing = new THREE.RingGeometry(0.47, 0.5, 40); glowRing.userData.keep = true;
+  return glowTex;
+}
+
 export class Match {
   constructor(app, opts) {
     this.app = app;
@@ -211,22 +224,29 @@ export class Match {
   }
   makeItemMesh(it) {
     const g = makeItemModel(it);
-    const col = RARITY[it.rarity || 0].glow;
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 16), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
-    glow.rotation.x = -Math.PI / 2; glow.position.y = 0.03;
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.25, 1.4, 8, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending }));
-    beam.position.y = 0.7;
+    const r = it.rarity || 0, col = RARITY[r].glow, tex = glowTexture();
+    const mat = (o) => { const m = new THREE.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...o }); m.userData.own = true; return m; };
+    const big = it.kind === 'weapon';
+    const pool = new THREE.Mesh(glowPlane, mat({ map: tex, opacity: 0.7 }));
+    pool.rotation.x = -Math.PI / 2; pool.position.y = 0.04; pool.scale.setScalar(big ? 2.6 : 1.9);
+    const ring = new THREE.Mesh(glowRing, mat({ opacity: 0.5 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; ring.scale.setScalar(big ? 1.5 : 1.1);
+    const sm = new THREE.SpriteMaterial({ map: tex, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    sm.userData.own = true;
+    const halo = new THREE.Sprite(sm);
+    halo.position.y = 0.5; halo.scale.setScalar(big ? 2.4 : 1.5);
     const wrap = new THREE.Group();
-    wrap.add(g); wrap.add(glow); if (it.kind === 'weapon') wrap.add(beam);
+    wrap.add(pool, ring, halo, g);
     wrap.position.set(it.x, it.y, it.z);
-    wrap.userData.model = g;
+    const k = 0.75 + r * 0.07;
+    Object.assign(wrap.userData, { model: g, pool, ring, halo, pBase: 0.7 * k, rBase: 0.5 * k, hBase: 0.42 * k });
     this.root.add(wrap);
     it.mesh = wrap;
   }
   removeItem(id) {
     const it = this.items.get(id);
     if (!it) return;
-    if (it.mesh) { this.root.remove(it.mesh); it.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+    if (it.mesh) { this.root.remove(it.mesh); it.mesh.traverse((o) => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.material && o.material.userData.own) o.material.dispose(); }); }
     this.items.delete(id);
   }
   dropItems(list, broadcast = true) {
@@ -1452,6 +1472,10 @@ export class Match {
         const m = it.mesh.userData.model;
         m.rotation.y = t * 1.2 + it.bob;
         m.position.y = 0.25 + Math.sin(t * 2.4 + it.bob) * 0.08;
+        const u = it.mesh.userData, w = 0.5 + 0.5 * Math.sin(t * 2.2 + it.bob);
+        u.pool.material.opacity = u.pBase * (0.78 + 0.22 * w);
+        u.ring.material.opacity = u.rBase * (0.7 + 0.3 * w);
+        u.halo.material.opacity = u.hBase * (0.72 + 0.28 * w);
       }
     }
     for (const c of this.chests) {
