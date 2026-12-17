@@ -44,6 +44,7 @@ export const DEFAULTS = {
   // audio
   master: 0.5,
   music: 0.5,
+  visualSfx: true,
   // controls
   keys: { ...KEY_DEFAULTS },
 };
