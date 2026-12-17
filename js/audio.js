@@ -133,7 +133,7 @@ function pick(name) { const a = buffers[name]; if (!a) return null; const ok = a
 
 /** Update the listener from the camera every frame. */
 export function setListener(pos, dir) {
-  L.x = pos.x; L.y = pos.y; L.z = pos.z;
+  L.x = pos.x; L.y = pos.y; L.z = pos.z; L.dx = dir.x; L.dz = dir.z;
   if (!ctx) return;
   const li = ctx.listener, t = ctx.currentTime;
   if (li.positionX) {
@@ -143,6 +143,17 @@ export function setListener(pos, dir) {
   } else { li.setPosition(pos.x, pos.y, pos.z); li.setOrientation(dir.x, dir.y, dir.z, 0, 1, 0); }
 }
 const distTo = (p) => Math.hypot(p.x - L.x, p.y - L.y, p.z - L.z);
+export function getListener() { return L; }
+const vizHandlers = new Set();
+export function onSoundViz(fn) { vizHandlers.add(fn); return () => vizHandlers.delete(fn); }
+const VIZ_KINDS = [[/^step_/, 'step'], [/^axe_/, 'axe'], [/^build_/, 'build'], [/^chest_open$/, 'chest'], [/^(ar|scar|smg|pistol|pump|sniper|tacpump|knockback|ak47|famas|far_.+)$/, 'gun']];
+function vizEmit(kind, pos, d, max) { for (const h of vizHandlers) h(kind, pos, Math.max(0, 1 - d / max)); }
+function vizSound(name, pos, max) {
+  if (!vizHandlers.size) return;
+  const d = distTo(pos);
+  if (d >= max) return;
+  for (const [re, kind] of VIZ_KINDS) if (re.test(name)) { vizEmit(kind, pos, d, max); return; }
+}
 
 /**
  * Play a sample. opts: pos (world position, omit for 2D), vol, rate, max (audible range in m),
@@ -150,6 +161,7 @@ const distTo = (p) => Math.hypot(p.x - L.x, p.y - L.y, p.z - L.z);
  * Returns false if nothing was played (out of range / not loaded) so callers can fall back.
  */
 function play(name, o = {}) {
+  if (o.pos) vizSound(name, o.pos, o.max ?? 60);
   if (!ctx) return true;
   const own = !o.pos; // eigene Sounds: nie wegen zu vieler Stimmen verwerfen
   if (ctx.state !== 'running') { wake(); if (!own) return true; }
@@ -289,6 +301,7 @@ export function sfxBoom(pos) {
   const d = distTo(pos);
   if (d > 90) return;
   const v = Math.max(0, 1 - d / 90);
+  vizEmit('boom', pos, d, 90);
   noiseHit(0.7 * v, 800, 0.45);
   tone(90, 0.6 * v, 0.35, 'sine', 0, 0.4);
 }
