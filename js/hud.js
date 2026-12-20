@@ -110,7 +110,7 @@ export class HUD {
 
   buildHotbar() {
     const hb = $('#hotbar', this.el);
-    let h = `<div class="slot pick" data-i="-1"><div class="ic">${ICON.pickaxeKey}</div><span class="key">${keyName(settings.keys.pickaxe)}</span></div>`;
+    let h = `<div class="slot pick" data-i="-1"><div class="ic">${ICON.pickaxeRed}</div><span class="key">${keyName(settings.keys.pickaxe)}</span></div>`;
     for (let i = 0; i < 5; i++) h += `<div class="slot" data-i="${i}"><div class="ic"></div><span class="cnt"></span><span class="key">${keyName(settings.keys['slot' + (i + 1)])}</span></div>`;
     hb.innerHTML = h;
     this.slotEls = [...hb.querySelectorAll('.slot')];
@@ -118,7 +118,7 @@ export class HUD {
     const K = settings.keys;
     const pieces = [['wall', keyName(K.wall), ICON.bWall], ['floor', keyName(K.floor), ICON.bFloor], ['stair', keyName(K.stair), ICON.bStair], ['cone', keyName(K.cone), ICON.bCone]];
 
-    bb.innerHTML = pieces.map(([t, k, ic]) => `<div class="bslot" data-t="${t}"><span class="bkey">${k}</span>${ic}</div>`).join('') + '<div class="bslot trap"><span class="bkey">Y</span></div>';
+    bb.innerHTML = `<div class="bicon">${ICON.trapTarget}</div>` + pieces.map(([t, k, ic]) => `<div class="bslot" data-t="${t}"><span class="bkey">${k}</span>${ic}</div>`).join('') + '<div class="bslot trap"><span class="bkey">Y</span></div>';
     this.bEls = [...bb.querySelectorAll('.bslot')];
   }
 
@@ -277,10 +277,10 @@ export class HUD {
         if (i < 0) return;
         const s = inv.slots[i];
         const ic = el.querySelector('.ic'), cnt = el.querySelector('.cnt');
-        if (!s) { el.style.background = ''; el.classList.add('empty'); ic.innerHTML = ''; cnt.textContent = ''; return; }
+        if (!s) { el.style.removeProperty('--rc'); el.style.removeProperty('--rd'); el.classList.add('empty'); ic.innerHTML = ''; cnt.textContent = ''; return; }
         el.classList.remove('empty');
         const R = RARITY[s.rarity];
-        el.style.background = `linear-gradient(160deg, ${R.color} 0%, ${R.dark} 100%)`;
+        el.style.setProperty('--rc', R.color); el.style.setProperty('--rd', R.dark);
         ic.innerHTML = `<img src="${this.iconFor(s)}" alt="">`;
         cnt.textContent = s.kind === 'weapon' ? inv.ammo[WEAPONS[s.type].ammo] : s.qty;
       });
