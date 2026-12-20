@@ -135,7 +135,7 @@ export class HUD {
     this.el.querySelectorAll('.rb-sum').forEach((e) => { e.innerHTML = ''; }); this._rb = true;
     $('#death', this.el).classList.remove('min');
     const T = m.duo ? m.local.mates : [];
-    $('#mates', this.el).innerHTML = T.map((M, i) => `<div class="mate" style="--mc:${teamColor(M)}"><span class="dia"></span><b>${esc(M.name)}</b><em></em><div class="sqbars"><div class="sb sh"><i></i></div><div class="sb hp"><i></i></div></div></div>`).join('');
+    $('#mates', this.el).innerHTML = T.map((M, i) => `<div class="mate tmrow" style="--mc:${teamColor(M)}"><div class="tm-av">${ICON.person}</div><div class="tm-col"><b>${esc(M.name)}</b><em></em><div class="sqbars"><div class="tm-line sh"><div class="tm-bar"><i></i></div><span class="tm-n">0</span></div><div class="tm-line hp"><div class="tm-bar"><i></i></div><span class="tm-n">0</span></div></div></div></div>`).join('');
     $('#matepins', this.el).innerHTML = T.map((M, i) => `<div class="matepin" style="--mc:${teamColor(M)}"><b>${esc(M.name)}</b><small></small><i></i></div>`).join('');
     $('#downed', this.el).classList.remove('on');
   }
@@ -146,7 +146,7 @@ export class HUD {
     l.mates.forEach((M, k) => {
       const box = boxes[k], pin = pins[k]; if (!box || !pin) return;
       const state = M.waiting ? 'wait' : !M.alive ? 'out' : M.downed ? 'down' : ''; if (box.dataset.s !== state) box.dataset.s = state;
-      const bars = box.querySelectorAll('.sb i'); bars[0].style.width = (M.alive ? M.shield : 0) + '%'; bars[1].style.width = (M.alive ? M.hp : 0) + '%';
+      const bars = box.querySelectorAll('.tm-bar i'), nums = box.querySelectorAll('.tm-n'), msh = M.alive ? M.shield : 0, mhp = M.alive ? M.hp : 0; bars[0].style.width = msh + '%'; bars[1].style.width = mhp + '%'; set(nums[0], String(Math.round(msh))); set(nums[1], String(Math.round(mhp)));
       set(box.querySelector('em'), M.waiting ? `RESPAWN ${Math.max(0, Math.ceil(M.respawnAt - m.mt))}s` : !M.alive ? 'ELIMINATED' : M.downed ? (M.revive ? 'BEING REVIVED' : 'KNOCKED OUT') : '');
       const show = M.alive && M.phase !== 'bus' && l.phase !== 'bus' && l.alive;
       if (show) {
@@ -243,7 +243,7 @@ export class HUD {
     const sh = Math.round(l.shield), hp = Math.round(l.hp);
     $('#v-sh-n', this.el).textContent = sh; $('#v-hp-n', this.el).textContent = hp;
     $('#v-sh-b', this.el).style.width = sh + '%'; $('#v-hp-b', this.el).style.width = hp + '%';
-    $('#sq-sh', this.el).style.width = sh + '%'; $('#sq-hp', this.el).style.width = hp + '%';
+    $('#sq-sh', this.el).style.width = sh + '%'; $('#sq-hp', this.el).style.width = hp + '%'; $('#sq-shn', this.el).textContent = sh; $('#sq-hpn', this.el).textContent = hp;
     // stats
     $('#s-alive', this.el).textContent = m.aliveCount();
     $('#s-kills', this.el).textContent = m.stats.kills;
@@ -477,9 +477,10 @@ const TEMPLATE = `
 <div id="hurt"></div>
 <div id="scope"><div class="ring"></div></div>
 <div id="matchid"></div>
-<div id="squad"><span class="spk">${ICON.speaker}</span><span class="dia"></span><span id="sq-name">Player</span>
-  <div class="sqbars"><div class="sb sh"><i id="sq-sh"></i></div><div class="sb hp"><i id="sq-hp"></i></div></div></div>
-<div id="mates"></div>
+<div id="squad"><div class="tm-title">YOUR TEAM</div>
+  <div class="tmrow me" style="--mc:#3a8aff"><div class="tm-av">${ICON.person}</div><div class="tm-col"><b id="sq-name">Player</b>
+    <div class="sqbars"><div class="tm-line sh"><div class="tm-bar"><i id="sq-sh"></i></div><span class="tm-n" id="sq-shn">0</span></div><div class="tm-line hp"><div class="tm-bar"><i id="sq-hp"></i></div><span class="tm-n" id="sq-hpn">100</span></div></div></div></div>
+  <div id="mates"></div></div>
 <div id="matepins"></div>
 <div id="downed"><h3>KNOCKED OUT</h3><span></span><div class="db"><i></i></div></div>
 <div id="rebirth"><div id="rb-rank"></div><div><small>RESPAWNS</small><span id="rb-left">2</span><span id="rb-pips"></span></div><div><small>RESPAWNS END</small><span id="rb-time">5:30</span></div><div><small>POINTS</small><span id="rb-pts">0</span></div></div>
