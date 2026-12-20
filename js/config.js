@@ -1,5 +1,5 @@
 // Global game configuration
-export const GAME_NAME = 'PANDORANITE';
+export const GAME_NAME = 'FORTRUSH';
 export const APP_ID = 'fortrush-br-threejs-v1';
 // Adresse des Ranglisten-Servers (siehe server/ANLEITUNG.md), z. B. 'https://fortrush.deinname.workers.dev'. Leer = Rangliste nur im Browser.
 export const RANKED_API = '';
