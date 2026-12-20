@@ -100,6 +100,14 @@ function work() {
   } else { queue.unshift(k); setTimeout(work, 3000); return; }
   setTimeout(work, 16);
 }
+/** Vorschaubild sofort berechnen (auch im Match, z. B. fuer die Team-Anzeige); Ergebnis wird zwischengespeichert. */
+export function picNow(k) {
+  if (pics.has(k) && pics.get(k)) return pics.get(k);
+  let own = false;
+  try { if (!shooter) { shooter = makeShooter(); own = true; } const u = shoot(k); pics.set(k, u); return u; }
+  catch (e) { console.warn('Vorschaubild', k, e.message); return ''; }
+  finally { if (own && shooter) { shooter.r.dispose(); shooter.r.forceContextLoss(); shooter = null; } }
+}
 export function pic(k, first) {
   if (pics.has(k)) return `<img data-th="${k}" class="in" src="${pics.get(k)}" alt="">`;
   if (!queue.includes(k)) first ? queue.unshift(k) : queue.push(k);
@@ -308,4 +316,3 @@ const CSS = `
 @media (max-width: 900px), (max-aspect-ratio: 1/1) { .shop-page { justify-content: flex-start; } .sh-cols { flex-direction: column; align-items: center; } .bp-l { top: 12vh; width: 40vw; } .pi { width: 40vw; top: 12vh; } }
 `;
 const st = document.createElement('style'); st.id = 'pass-skin'; st.textContent = CSS; document.head.appendChild(st);
-
