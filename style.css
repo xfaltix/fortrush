@@ -247,33 +247,43 @@ svg { display: block; }
 .pcard.chest { --rc: #c8a030; --rd: #8a6a10; width: 200px; }
 
 #br { position: absolute; right: 22px; bottom: 26px; display: flex; flex-direction: column; align-items: flex-end; }
-#matsrow { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font: 700 16px var(--font); }
+#matsrow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font: 700 16px var(--font); }
 .ikey { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border: 1.5px solid #fff; font-size: 12px; background: rgba(0,0,0,.3); }
 .pack { display: flex; align-items: center; gap: 6px; } .pack svg { width: 26px; height: 26px; }
 .pack b { color: #ff7a5a; } .pack b.max { color: #fff; }
-#mats { display: flex; gap: 0; margin-bottom: 12px; }
-.mat { width: 43px; padding: 3px 0; display: flex; flex-direction: column; align-items: center; font: 600 15px var(--font); opacity: .85; }
-.mat svg { width: 30px; height: 28px; }
-.mat.sel { background: rgba(255,255,255,.2); opacity: 1; }
-#buildbar { display: none; gap: 6px; margin-bottom: 8px; }
+
+/* Ressourcen (Concept-Look: drei Karten oben rechts) */
+#mats { display: flex; gap: 10px; margin-bottom: 18px; }
+.mat { position: relative; width: 66px; height: 82px; padding: 6px 0 4px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between; font: 700 20px var(--font); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.55); background: rgba(140,190,255,.2); border: 2px solid rgba(190,225,255,.45); box-shadow: inset 0 0 14px rgba(180,220,255,.18); opacity: .85; }
+.mat svg { width: 46px; height: 46px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); }
+.mat b { font-weight: 700; line-height: 1; letter-spacing: .5px; }
+.mat.sel { background: rgba(190,225,255,.34); border-color: rgba(235,248,255,.95); box-shadow: inset 0 0 18px rgba(220,240,255,.4), 0 0 8px rgba(190,225,255,.35); opacity: 1; }
+
+/* Bau-Leiste (Trap-Icon + Bauteile + leerer Slot) */
+#buildbar { display: none; align-items: center; gap: 8px; margin-bottom: 12px; }
 #hud.build #buildbar { display: flex; }
 #hud.build #hotbar { opacity: .9; }
-.bslot { position: relative; width: 62px; height: 62px; margin-top: 26px; background: radial-gradient(circle, rgba(70,170,255,.25), rgba(30,90,180,.15)); border: 1px solid rgba(120,200,255,.25); display: flex; align-items: center; justify-content: center; }
-.bslot svg { width: 46px; height: 46px; }
-.bslot .bkey { position: absolute; top: -26px; left: 50%; transform: translateX(-50%); width: 20px; height: 20px; border: 1.5px solid #fff; display: flex; align-items: center; justify-content: center; font: 600 12px var(--font); background: rgba(0,0,0,.25); }
-.bslot[data-t=cone] .bkey { width: auto; padding: 0 4px; }
-.bslot.sel { outline: 2px solid #fff; outline-offset: 3px; background: radial-gradient(circle, rgba(110,200,255,.5), rgba(40,120,220,.35)); }
-.bslot.trap { background: rgba(0,0,0,.12); border: 1px solid rgba(255,255,255,.3); }
-#hotbar { display: flex; gap: 6px; }
-.slot { position: relative; width: 44px; height: 44px; background: rgba(40,40,60,.45); border: 1px solid rgba(255,255,255,.25); display: flex; align-items: center; justify-content: center; margin-bottom: 22px; }
-.slot.empty { background: rgba(30,30,50,.35); }
-.slot.pick { background: linear-gradient(160deg, #a050ff, #5a1fb0); }
+.bicon { width: 44px; height: 44px; margin-right: 6px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
+.bicon svg { width: 100%; height: 100%; }
+.bslot { position: relative; width: 52px; height: 52px; box-sizing: border-box; background: linear-gradient(160deg, rgba(150,215,255,.42), rgba(70,150,235,.3)); border: 2px solid rgba(190,230,255,.55); box-shadow: inset 0 0 10px rgba(200,235,255,.25); display: flex; align-items: center; justify-content: center; }
+.bslot svg { width: 40px; height: 40px; filter: drop-shadow(0 1px 2px rgba(0,40,100,.5)); }
+.bslot .bkey { position: absolute; top: 1px; left: 3px; min-width: 12px; height: 14px; padding: 0 2px; display: flex; align-items: center; justify-content: center; font: 700 11px var(--font); color: #fff; text-shadow: 0 0 3px #000, 0 1px 1px #000; background: rgba(0,0,0,.28); }
+.bslot.sel { outline: 3px solid #fff; outline-offset: 2px; background: linear-gradient(160deg, rgba(190,235,255,.7), rgba(90,170,245,.5)); }
+.bslot.trap { background: rgba(20,30,60,.3); border: 2px solid rgba(255,255,255,.28); box-shadow: none; }
+
+/* Hotbar (Concept-Look: grosse Rarity-Kacheln, Spitzhacke links) */
+#hotbar { display: flex; align-items: flex-end; gap: 8px; }
+.slot { --rc: #7b7b82; --rd: #4a4a52; position: relative; flex: none; width: 66px; height: 66px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, var(--rc) 0%, var(--rd) 100%); border: 2px solid rgba(0,0,0,.55); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22), inset 0 -10px 14px rgba(0,0,0,.22); }
+.slot.empty { background: rgba(20,30,60,.32); border: 2px solid rgba(255,255,255,.22); box-shadow: none; }
+.slot.pick { background: rgba(120,190,255,.32); border: 2px solid rgba(200,232,255,.75); box-shadow: inset 0 0 14px rgba(200,235,255,.4); }
 .slot .ic { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
-.slot .ic img { width: 110%; height: 110%; object-fit: contain; filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
-.slot .ic svg { width: 30px; height: 30px; }
-.slot .cnt { position: absolute; right: 2px; bottom: 0; font: 700 14px var(--font); text-shadow: 0 0 3px #000, 0 1px 1px #000; }
-.slot .key { position: absolute; bottom: -22px; left: 50%; transform: translateX(-50%); width: 19px; height: 19px; border: 1.5px solid #fff; display: flex; align-items: center; justify-content: center; font: 600 11px var(--font); background: rgba(0,0,0,.25); }
-.slot.sel { width: 52px; height: 52px; margin-top: -8px; outline: 2px solid #fff; outline-offset: 2px; }
+.slot .ic img { width: 118%; height: 118%; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0,0,0,.65)); }
+.slot .ic svg { width: 54px; height: 54px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.55)); }
+.slot .cnt { position: absolute; right: 5px; bottom: 1px; font: 700 20px/1 var(--font); letter-spacing: .5px; color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+.slot .key { position: absolute; top: 2px; left: 3px; min-width: 14px; height: 15px; padding: 0 2px; display: flex; align-items: center; justify-content: center; font: 700 11px var(--font); color: #fff; text-shadow: 0 0 3px #000, 0 1px 1px #000; background: rgba(0,0,0,.3); }
+.slot.sel { width: 76px; height: 76px; outline: 3px solid #fff; outline-offset: 2px; }
+.slot.sel .ic svg { width: 62px; height: 62px; }
+@media (max-width: 1100px) { .slot { width: 54px; height: 54px; } .slot.sel { width: 62px; height: 62px; } .slot .cnt { font-size: 16px; } .mat { width: 56px; height: 70px; font-size: 17px; } .mat svg { width: 38px; height: 38px; } .bslot { width: 44px; height: 44px; } .bslot svg { width: 34px; height: 34px; } .bicon { width: 38px; height: 38px; } }
 #vitals { position: absolute; left: 50%; bottom: 66px; width: 360px; transform: translateX(-62%); }
 .vrow { position: relative; display: flex; align-items: center; height: 20px; margin-top: 3px; }
 .vrow > i { width: 18px; display: flex; } .vrow > i svg { width: 15px; height: 15px; }
