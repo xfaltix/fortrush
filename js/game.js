@@ -13,6 +13,7 @@ import { net, send, on } from './net.js';
 import * as SFX from './audio.js';
 import { DuoMixin, DOWN, MODES } from './duo.js';
 import { RebirthMixin } from './rebirth.js';
+import { Pings } from './pings.js';
 
 const PR = 0.4, PH = 1.8;
 const DIE_T = 0.95; // Dauer der Ausscheide-Animation
@@ -375,8 +376,10 @@ export class Match {
     on('shot', (d) => this.showShot(d[0], d[1], d[2], d[3], d[4], d[5], WCODES[d[6]], d[7]));
     if (this.duo) this.setupDuoNet();
     if (this.rebirth) this.setupRebirthNet();
+    this.pings = new Pings(this);
     net.onLeave = (peer) => {
       const e = this.ents.get(peer);
+      if (this.pings) this.pings.clearOwner(peer);
       if (e && (e.alive || e.waiting)) { e.alive = e.waiting = false; e.avatar.root.visible = false; this.addFeed(`<b>${esc(e.name)}</b> left the match`); }
       this.electHost();
       this.checkEnd();
@@ -1110,6 +1113,10 @@ export class Match {
     let wx = -sy * fwd + cy * str, wz = -cy * fwd - sy * str;
     const wl = Math.hypot(wx, wz); if (wl > 1) { wx /= wl; wz /= wl; }
     if (this.mapOpen || this.paused || this.invOpen || this.reviving || (l.downed && l.revive)) { wx = wz = 0; }
+    if (this.pings && !this.mapOpen && !this.paused && !this.invOpen && !l.downed) {
+      if (P.has(KB.ping)) this.pings.aim('p');
+      if (P.has(KB.marker)) this.pings.aim('m');
+    }
 
     if (l.phase === 'bus') {
       this.busPos(mt, l.pos);
@@ -1715,6 +1722,7 @@ export class Match {
     const now = performance.now();
     if (now - this.lastNet > 66) { this.lastNet = now; if (this.local.alive) this.sendState(); }
     if (this.isHost && now - this.lastBotNet > 100) { this.lastBotNet = now; this.sendBots(); }
+    if (this.pings) this.pings.update(dt);
     this.hud.update(this, dt);
     void st;
   }
@@ -1723,6 +1731,7 @@ export class Match {
     net.filter = null;
     for (const a of ['st', 'bots', 'hit', 'kill', 'build', 'edit', 'bdmg', 'res', 'take', 'drop', 'chest', 'shot', 'down', 'up', 'rev', 'rb']) on(a, null);
     net.onLeave = net.onJoin = null;
+    if (this.pings) this.pings.dispose();
     this.scene.remove(this.root);
     this.storm.dispose();
     this.sprites.dispose();

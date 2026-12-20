@@ -42,7 +42,7 @@ export async function initNet() {
 }
 
 const LOBBY_ACTIONS = new Set(['hi', 'go', 'rk']);
-const ACTIONS = ['hi', 'go', 'st', 'bots', 'hit', 'kill', 'build', 'bdmg', 'res', 'take', 'drop', 'chest', 'shot', 'host', 'chat', 'edit', 'down', 'up', 'rev', 'rb', 'rk'];
+const ACTIONS = ['hi', 'go', 'st', 'bots', 'hit', 'kill', 'build', 'bdmg', 'res', 'take', 'drop', 'chest', 'shot', 'host', 'chat', 'edit', 'down', 'up', 'rev', 'rb', 'rk', 'mk'];
 
 export function joinRoom(name, password) {
   if (net.room && net.roomName === name) return true;

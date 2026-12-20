@@ -272,6 +272,7 @@ async function boot() {
 function toggleMap(m) {
   m.mapOpen = !m.mapOpen;
   app.hud.setMap(m.mapOpen);
+  if (m.mapOpen) unlock(); else tryLock();
 }
 window.addEventListener('mousedown', (e) => {
   const m = app.match;
@@ -284,18 +285,18 @@ window.addEventListener('keydown', (e) => {
   if (e.code === app.settings.keys.inventory && !app.settingsUI?.open) { e.preventDefault(); if (!e.repeat && !m.paused) app.hud.invUI.toggle(); }
   if (app.settingsUI?.open) return;
   if (m.invOpen && e.code === 'Escape') { app.hud.invUI.close(); return; }
-  if (e.code === 'Escape' || (e.code === 'KeyP' && !Object.values(app.settings.keys).includes('KeyP'))) { if (m.mapOpen) { m.mapOpen = false; app.hud.setMap(false); } else if (performance.now() - (app._plT || 0) > 300) app.togglePause(); }
+  if (e.code === 'Escape' || (e.code === 'KeyP' && !Object.values(app.settings.keys).includes('KeyP'))) { if (m.mapOpen) { m.mapOpen = false; app.hud.setMap(false); tryLock(); } else if (performance.now() - (app._plT || 0) > 300) app.togglePause(); }
 });
 document.addEventListener('pointerlockchange', () => {
   const m = app.match;
-  if (m && !document.pointerLockElement && !m.paused && !m.over && !m.invOpen && input._wasLocked) app.togglePause(true);
+  if (m && !document.pointerLockElement && !m.paused && !m.over && !m.invOpen && !m.mapOpen && input._wasLocked) app.togglePause(true);
   input._wasLocked = !!document.pointerLockElement;
   app._plT = performance.now();
 });
 
 function grabMouse(e) {
   const m = app.match;
-  if (!m || m.paused || m.over || m.result || m.invOpen || app.settingsUI?.open || input.locked || e.code === 'Escape' || e.target === canvas) return;
+  if (!m || m.paused || m.over || m.result || m.invOpen || m.mapOpen || app.settingsUI?.open || input.locked || e.code === 'Escape' || e.target === canvas) return;
   tryLock();
 }
 window.addEventListener('keydown', grabMouse);

@@ -9,7 +9,7 @@ import { pic, WIN_BUCKS } from './pass.js';
 import { InventoryUI } from './inventory.js';
 import { DOWN } from './duo.js';
 import { openBoard } from './ranked.js';
-const MATE_COL = ['#ffd23a', '#ff9a4a', '#c88aff']; // Farbe pro Mitspieler: Anzeige, Marker und Karte
+import { teamColor } from './pings.js';
 import * as SFX from './audio.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -47,6 +47,8 @@ export class HUD {
     $('#pm-resume', this.el).onclick = () => app.togglePause(false);
     $('#pm-lobby', this.el).onclick = () => app.returnToLobby();
     $('#pm-settings', this.el).onclick = () => { $('#pause', this.el).classList.add('hidden'); app.openSettings(() => $('#pause', this.el).classList.remove('hidden')); };
+    this.big.addEventListener('pointerdown', (e) => { const m = this.m; if (!m || !m.mapOpen || !m.pings) return; e.stopPropagation(); m.pings.mapClick(e, this.big); this.drawBigMap(m); });
+    this.big.addEventListener('contextmenu', (e) => e.preventDefault());
     this.buildEmoteWheel();
     this.updateKeyLabels();
     this.applyHudSettings();
@@ -133,8 +135,8 @@ export class HUD {
     this.el.querySelectorAll('.rb-sum').forEach((e) => { e.innerHTML = ''; }); this._rb = true;
     $('#death', this.el).classList.remove('min');
     const T = m.duo ? m.local.mates : [];
-    $('#mates', this.el).innerHTML = T.map((M, i) => `<div class="mate" style="--mc:${MATE_COL[i % 3]}"><span class="dia"></span><b>${esc(M.name)}</b><em></em><div class="sqbars"><div class="sb sh"><i></i></div><div class="sb hp"><i></i></div></div></div>`).join('');
-    $('#matepins', this.el).innerHTML = T.map((M, i) => `<div class="matepin" style="--mc:${MATE_COL[i % 3]}"><b>${esc(M.name)}</b><small></small><i></i></div>`).join('');
+    $('#mates', this.el).innerHTML = T.map((M, i) => `<div class="mate" style="--mc:${teamColor(M)}"><span class="dia"></span><b>${esc(M.name)}</b><em></em><div class="sqbars"><div class="sb sh"><i></i></div><div class="sb hp"><i></i></div></div></div>`).join('');
+    $('#matepins', this.el).innerHTML = T.map((M, i) => `<div class="matepin" style="--mc:${teamColor(M)}"><b>${esc(M.name)}</b><small></small><i></i></div>`).join('');
     $('#downed', this.el).classList.remove('on');
   }
   /** Duo: Partner-Anzeige, Marker in der Welt und K.-o.-Bildschirm */
@@ -408,6 +410,7 @@ export class HUD {
     if (l.phase === 'bus' || l.phase === 'sky') this.drawBusLine(c, m, toS);
     // player arrow
     const [px, py] = toS(tgt.pos.x, tgt.pos.z);
+    if (m.pings) m.pings.drawMap(c, toS, S, 7);
     this.drawMate(c, m, toS, S, 7);
     this.drawArrow(c, px, py, m.camYaw, 9);
   }
@@ -437,7 +440,7 @@ export class HUD {
 
   drawMate(c, m, toS, S, s) {
     if (!m.duo) return;
-    m.local.mates.forEach((M, i) => { if (M.alive && M !== m.spectate) this.drawOne(c, M, toS, S, s, MATE_COL[i % 3]); });
+    m.local.mates.forEach((M, i) => { if (M.alive && M !== m.spectate) this.drawOne(c, M, toS, S, s, teamColor(M)); });
   }
   drawOne(c, M, toS, S, s, col) {
     let [x, y] = toS(M.pos.x, M.pos.z); x = Math.max(s, Math.min(S - s, x)); y = Math.max(s, Math.min(S - s, y));
@@ -460,6 +463,7 @@ export class HUD {
     const l = m.local;
     const tgt = !l.alive && m.spectate ? m.spectate : l;
     const [px, py] = toS(tgt.pos.x, tgt.pos.z);
+    if (m.pings) m.pings.drawMap(c, toS, S, 9);
     this.drawMate(c, m, toS, S, 9);
     this.drawArrow(c, px, py, m.camYaw, 11);
   }
@@ -512,7 +516,7 @@ const TEMPLATE = `
   <div class="vrow sh"><i>${ICON.shield}</i><span class="nums"><b id="v-sh-n">0</b><em>100</em></span><div class="bar"><div id="v-sh-b"></div></div></div>
   <div class="vrow hp"><i>${ICON.cross}</i><span class="nums"><b id="v-hp-n">100</b><em>100</em></span><div class="bar"><div id="v-hp-b"></div></div></div>
 </div>
-<div id="bigmap"><div class="bm-wrap"><div class="bm-cols">${cols.map((c) => `<span>${c}</span>`).join('')}</div><div class="bm-rows">${cols.map((_, i) => `<span>${i + 1}</span>`).join('')}</div><canvas width="760" height="760"></canvas></div><div class="bm-help"><kbd>M</kbd> Close map</div></div>
+<div id="bigmap"><div class="bm-wrap"><div class="bm-cols">${cols.map((c) => `<span>${c}</span>`).join('')}</div><div class="bm-rows">${cols.map((_, i) => `<span>${i + 1}</span>`).join('')}</div><canvas width="760" height="760"></canvas></div><div class="bm-help"><kbd>LMB</kbd> Marker &nbsp; <kbd>Shift</kbd>+<kbd>LMB</kbd> Ping &nbsp; <kbd>RMB</kbd> Remove &nbsp; <kbd>M</kbd> Close map</div></div>
 <div id="inventory" class="overlay"></div>
 <div id="pause" class="overlay"><div class="pm"><div class="pm-top"><h2>GAME MENU</h2></div>
   <div class="pm-body"><button id="pm-resume">Resume</button>

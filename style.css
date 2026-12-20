@@ -571,3 +571,13 @@ body.mobile #mates { left: calc(160 * var(--u)); top: calc(30 * var(--u)); gap: 
 #lobby.subpage .lb-mate, #lobby.locker .lb-mate { display: none; }
 #lobby.on .gm b.long { font-size: min(4.1vh, 2.7vw); white-space: nowrap; }
 #emotewheel .ew-ic img { width: 66px; height: 66px; object-fit: contain; }
+
+.bm-wrap canvas { cursor: crosshair; }
+.bm-help { text-align: right; line-height: 1.6; }
+#pingpins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.mkpin { position: absolute; left: 0; top: 0; text-align: center; pointer-events: none; text-shadow: 0 1px 3px #000, 0 0 2px #000; will-change: transform; }
+.mkpin b { display: block; font: 700 13px/1.1 var(--font); color: var(--mc); white-space: nowrap; }
+.mkpin small { display: block; font: 600 11px/1.2 var(--font); color: #fff; white-space: nowrap; }
+.mkpin.edge::before { content: ''; display: block; width: 13px; height: 13px; margin: 0 auto 4px; background: var(--mc); border: 2px solid #fff; transform: rotate(45deg); box-shadow: 0 0 10px var(--mc); }
+.mkpin.ping b::after { content: ' PING'; font-size: 10px; letter-spacing: .5px; color: #fff; }
+#hud.dead #pingpins, #hud.victory #pingpins { display: none; }

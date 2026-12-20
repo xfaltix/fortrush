@@ -3,7 +3,7 @@ export const KEY_DEFAULTS = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD',
   jump: 'Space', crouch: 'ShiftLeft', reload: 'KeyR', interact: 'KeyE',
   edit: 'KeyG', rotate: 'KeyR', wall: 'KeyQ', floor: 'KeyX', stair: 'KeyC', cone: 'KeyV',
-  pickaxe: 'KeyF', map: 'KeyM', emote: 'KeyB', inventory: 'Tab',
+  pickaxe: 'KeyF', map: 'KeyM', emote: 'KeyB', ping: 'KeyT', marker: 'KeyN', inventory: 'Tab',
   fire: 'Mouse0', aim: 'Mouse2',
   slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', slot4: 'Digit4', slot5: 'Digit5',
 };
@@ -11,7 +11,7 @@ export const KEY_LABELS = {
   forward: 'Move Forward', back: 'Move Backward', left: 'Move Left', right: 'Move Right',
   jump: 'Jump', crouch: 'Crouch / Slide', reload: 'Reload', interact: 'Use / Pick Up',
   edit: 'Edit', rotate: 'Rotate Building', wall: 'Wall', floor: 'Floor', stair: 'Stairs', cone: 'Roof',
-  pickaxe: 'Harvesting Tool', map: 'Map', emote: 'Emote', inventory: 'Inventory',
+  pickaxe: 'Harvesting Tool', map: 'Map', emote: 'Emote', ping: 'Ping', marker: 'Place Marker', inventory: 'Inventory',
   fire: 'Fire / Select', aim: 'Aim / Reset',
   slot1: 'Weapon Slot 1', slot2: 'Weapon Slot 2', slot3: 'Weapon Slot 3', slot4: 'Weapon Slot 4', slot5: 'Weapon Slot 5',
 };

@@ -47,7 +47,7 @@ const TABS = [
     { h: 'Accessibility' },
     { k: 'visualSfx', label: 'Visualize Sound Effects', type: 'bool', tip: 'Shows icons around your crosshair that point toward nearby footsteps, gunshots, chests, building, harvesting and explosions.' },
   ] },
-  { id: 'controls', name: 'Keyboard Controls', rows: [{ h: 'Movement' }, 'forward', 'back', 'left', 'right', 'jump', 'crouch', { h: 'Combat' }, 'fire', 'aim', 'reload', 'interact', 'pickaxe', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5', { h: 'Building' }, 'wall', 'floor', 'stair', 'cone', 'rotate', 'edit', { h: 'Communication' }, 'map', 'emote', { h: 'Menus' }, 'inventory'].map((r) => (typeof r === 'string' ? { key: r, label: KEY_LABELS[r], type: 'key' } : r)) },
+  { id: 'controls', name: 'Keyboard Controls', rows: [{ h: 'Movement' }, 'forward', 'back', 'left', 'right', 'jump', 'crouch', { h: 'Combat' }, 'fire', 'aim', 'reload', 'interact', 'pickaxe', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5', { h: 'Building' }, 'wall', 'floor', 'stair', 'cone', 'rotate', 'edit', { h: 'Communication' }, 'map', 'emote', 'ping', 'marker', { h: 'Menus' }, 'inventory'].map((r) => (typeof r === 'string' ? { key: r, label: KEY_LABELS[r], type: 'key' } : r)) },
 ];
 const GROUP_KEYS = { video: ['preset', 'renderScale', 'viewDistance', 'fov', 'shadows', 'bloom', 'colorBoost', 'showFps'], game: ['sens', 'adsSens', 'invertY', 'editOnRelease', 'damageNumbers', 'crosshair', 'healthUi', 'hudScale', 'minimapSize', 'minimapZoom', 'showCompass', 'showSquad', 'showStats'], audio: ['master', 'music', 'visualSfx'] };
 
