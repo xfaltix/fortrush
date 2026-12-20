@@ -1,0 +1,28 @@
+{
+  "name": "fortrush-desktop",
+  "version": "1.0.0",
+  "description": "FORTRUSH Desktop",
+  "main": "main.js",
+  "author": "xfaltix",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "de.xfaltix.fortrush",
+    "productName": "FortRush",
+    "files": ["main.js", "preload.js"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "FortRush-Setup.exe"
+    },
+    "publish": [{ "provider": "github", "owner": "xfaltix", "repo": "fortrush", "releaseType": "release" }]
+  }
+}

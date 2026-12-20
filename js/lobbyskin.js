@@ -35,7 +35,7 @@ const CSS = `
 #lobby.on .tab .bang { top: -1.6vh; right: -.6vh; font-size: 1.9vh; line-height: 2.4vh; padding: 0 .6vh; background: #fff700; color: #000; }
 #lobby.on .tab[data-tab="LOBBY"] { order: 1; } #lobby.on .tab[data-tab="BATTLE PASS"] { order: 2; } #lobby.on .tab[data-tab="CHALLENGES"] { order: 3; }
 #lobby.on .tab[data-tab="LEADERBOARDS"] { order: 4; } #lobby.on .tab[data-tab="LOCKER"] { order: 5; } #lobby.on .tab[data-tab="ITEM SHOP"] { order: 6; }
-#lobby.on .tab[data-tab="PROFILE"] { order: 7; } #lobby.on .tab[data-tab="STORE"] { order: 8; }
+#lobby.on .tab[data-tab="PROFILE"] { order: 7; } #lobby.on .tab[data-tab="DOWNLOAD"] { order: 8; }
 
 /* ---- links: Chapter / Level / Punchcard / Missions ---- */
 #lobby.on .lb-left { top: 11vh; left: .8vh; width: 40.6vh; height: 75.6vh; padding: .2vh 3vh 0; overflow: hidden; text-align: center;

@@ -27,6 +27,17 @@ function isChristmas() {
   return new Date().getMonth() === 11;
 }
 
+const DL_URL = 'https://github.com/xfaltix/fortrush/releases/latest/download/FortRush-Setup.exe';
+const DL_ALL = 'https://github.com/xfaltix/fortrush/releases';
+function downloadPage() {
+  const app = !!window.fortrushDesktop;
+  const icon = '<svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const body = app
+    ? `<h3>You are playing the desktop app</h3><p class="sub">F11 toggles fullscreen. Updates arrive automatically with the website.</p>`
+    : `<h3>${GAME_NAME} for Windows</h3><p class="sub">Play in its own window as a desktop app. The installer loads the live game, so you always have the latest version. F11 toggles fullscreen.</p><a class="dl-btn" href="${DL_URL}">${icon}DOWNLOAD INSTALLER</a><small>Windows 10/11 · 64-bit · .exe &nbsp;·&nbsp; <a href="${DL_ALL}" target="_blank" rel="noopener">All releases</a></small>`;
+  return `<div class="pin"><h2>DOWNLOAD</h2><div class="dl-card"><div class="dl-ic">${icon}</div><div class="dl-tx">${body}</div></div></div>`;
+}
+
 export class Lobby {
   constructor(app) {
     this.app = app;
@@ -120,7 +131,7 @@ export class Lobby {
     el.innerHTML = `
       <div class="lb-top">
         <div class="logo">${GAME_NAME}</div>
-        <nav class="tabs">${['LOBBY', 'BATTLE PASS', 'CHALLENGES', 'LOCKER', 'ITEM SHOP', 'PROFILE', 'LEADERBOARDS', 'STORE'].map((t, i) => `<button class="tab${i === 0 ? ' on' : ''}" data-tab="${t}">${t}${t === 'LOCKER' ? '<i class="bang">!</i>' : ''}</button>`).join('')}</nav>
+        <nav class="tabs">${['LOBBY', 'BATTLE PASS', 'CHALLENGES', 'LOCKER', 'ITEM SHOP', 'PROFILE', 'LEADERBOARDS', 'DOWNLOAD'].map((t, i) => `<button class="tab${i === 0 ? ' on' : ''}" data-tab="${t}">${t}${t === 'LOCKER' ? '<i class="bang">!</i>' : ''}</button>`).join('')}</nav>
         <div class="lb-right"><div class="cur">${ICON.bucks}<b id="lb-bucks">0</b><span class="plus">+</span></div><div class="cur">${ICON.friends}<b id="lb-friends">0</b></div><div class="burger"><i></i><i></i><i></i></div></div>
       </div>
       <div class="lb-region">${GAME_NAME}<br>EU</div>
@@ -179,6 +190,7 @@ export class Lobby {
     if (t === 'LEADERBOARDS') { p.innerHTML = '<div class="pin"><h2>REBIRTH LEADERBOARD</h2><div class="rk-page"></div></div>'; p.classList.add('on'); renderBoard($('.rk-page', p)); return; }
     if (t === 'LOBBY') { p.classList.remove('on'); return; }
     if (t === 'LOCKER') { this.locker(p); return; }
+    if (t === 'DOWNLOAD') { p.innerHTML = downloadPage(); p.classList.add('on'); return; }
     let h = '';
     const pr = this.profile;
     if (t === 'PROFILE') {
