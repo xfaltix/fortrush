@@ -1,7 +1,7 @@
-// Inventory screen (Tab) – Fortnite "Save the World" style:
-// left: item info card (rarity header, power/level row, DPS, stat table)
-// right: "Traps & Resources", "Ammo", "Equipment" panels with item tiles
-// bottom: [Z] Split  [X] Drop  [ESC] Back
+// Inventory screen (Tab) – Fortnite Battle-Royale style:
+// left: item info card (rarity header, x-quantity badge, stats, description)
+// right: "Resources", "Traps", "Ammo", "Equipment" with item tiles, big selected tile + Sort/Split/Drop
+// bottom right: [ESC] Back
 import { ICON } from './icons.js';
 import { RARITY, WEAPONS, CONSUMABLES, AMMO, MAT_HP, MAT_BUILD_TIME } from './config.js';
 import { unlock, tryLock } from './input.js';
@@ -59,22 +59,24 @@ export function describe(k, inv) {
     const C = CONSUMABLES[s.type];
     return {
       rarity: C.rarity, kind: 'Consumable', name: C.name, sub: `Consumable | ${C.kind === 'heal' ? 'Healing' : 'Shield'}`, subIcon: POTION_ICON, stars: C.rarity + 1,
+      qty: s.qty,
+      desc: C.kind === 'heal' ? (C.heal >= 100 ? 'Works wonders. Get all health back.' : `Restores ${C.heal} health, up to ${C.max}.`) : `Restores ${C.shield} shield, up to ${C.max}.`,
       rows: [
-        [C.kind === 'heal' ? 'Restores Health' : 'Restores Shield', C.heal || C.shield], [C.kind === 'heal' ? 'Max Health' : 'Max Shield', C.max],
-        ['Use Time', `${fix(C.time, 1)} s`], ['Stack Size', C.stack], ['Quantity', s.qty],
+        ['Quantity', s.qty], [C.kind === 'heal' ? 'Restores Health' : 'Restores Shield', C.heal || C.shield], [C.kind === 'heal' ? 'Max Health' : 'Max Shield', C.max],
+        ['Use Time', `${fix(C.time, 1)} s`], ['Stack Size', C.stack],
       ],
     };
   }
   if (t === 'ammo') {
     const users = Object.values(WEAPONS).filter((w) => w.ammo === a).map((w) => w.name);
     return {
-      rarity: 0, kind: 'Ammo', name: AMMO[a].name, sub: 'Ammo | Ranged', subIcon: GUN_ICON,
+      rarity: 0, kind: 'Ammo', name: AMMO[a].name, sub: 'Ammo | Ranged', subIcon: GUN_ICON, qty: inv.ammo[a], desc: `Ammunition for ${users.join(', ') || 'ranged weapons'}.`,
       rows: [['Quantity', inv.ammo[a]], ['Max Stack', 999], ['Used By', users.join(', ') || '—']],
     };
   }
   if (t === 'mat') {
     return {
-      rarity: 0, kind: 'Resource', name: MAT_NAME[a], sub: 'Resource | Building', subIcon: MAT_ICON[a],
+      rarity: 0, kind: 'Resource', name: MAT_NAME[a], sub: 'Resource | Building', subIcon: MAT_ICON[a], qty: inv.mats[a], desc: 'Used to build walls, floors, stairs and roofs.',
       rows: [['Quantity', inv.mats[a]], ['Max Stack', 999], ['Piece Health', MAT_HP[a]], ['Build Time', `${fix(MAT_BUILD_TIME[a], 2)} s`]],
     };
   }
@@ -87,12 +89,14 @@ export function cardHtml(d) {
   const hasPower = d.power !== undefined;
   return `<div class="ic-head" style="--c:${R.color};--d:${R.dark}">
     <div class="ic-sub"><b style="color:${LABEL[d.rarity]}">${R.name}</b> | ${esc(d.kind)}</div>
+    ${d.qty > 1 ? `<span class="ic-x">x${d.qty}</span>` : ''}
     <div class="ic-name">${esc(d.name.toUpperCase())}</div>
     <div class="ic-type"><i>${d.subIcon || ''}</i>${esc(d.sub)}</div>
   </div>
   ${d.stars ? `<div class="ic-power" style="--d:${R.dark}"><span class="bolt">${ICON.bolt}<b>${hasPower ? d.power : 0}</b></span><span class="ic-stars">${stars(d.stars - 1)}</span><span class="ic-lv">${d.level ? 'LV ' + d.level : ''}</span></div>` : ''}
   ${d.dps !== undefined ? `<div class="ic-dps"><i>${DPS_ICON}</i><span>DPS</span><b>${fix(d.dps)}</b></div>` : ''}
-  <div class="ic-rows">${d.rows.map(([l, v]) => `<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
+  <div class="ic-rows">${d.rows.map(([l, v]) => `<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+  ${d.desc ? `<div class="ic-desc">${esc(d.desc)}</div>` : ''}`;
 }
 
 export class InventoryUI {
@@ -105,18 +109,29 @@ export class InventoryUI {
     this.el.innerHTML = `
       <div class="inv-card" id="inv-card"></div><div class="inv-ghost"></div>
       <div class="inv-right">
-        <section class="inv-panel res"><header><span>Traps &amp; Resources</span></header><div class="inv-grid" id="inv-res"></div></section>
-        <section class="inv-panel ammo"><header><span>Ammo</span></header><div class="inv-grid" id="inv-ammo"></div></section>
-        <section class="inv-panel eq"><header><span>Equipment</span></header><div class="inv-grid" id="inv-eq"></div></section>
+        <div class="inv-top">
+          <section class="inv-panel res"><h3>Resources:</h3><div class="inv-grid" id="inv-res"></div></section>
+          <section class="inv-panel traps"><h3>Traps:</h3><div class="inv-grid" id="inv-traps"><div class="inv-tile empty" data-k="trap:0"></div></div></section>
+        </div>
+        <section class="inv-panel ammo"><h3>Ammo:</h3><div class="inv-grid" id="inv-ammo"></div></section>
+        <section class="inv-panel eq"><h3>Equipment:</h3><div class="inv-grid" id="inv-eq"></div></section>
+        <div class="inv-foot">
+          <div class="inv-big" id="inv-big"></div>
+          <div class="inv-acts">
+            <button class="inv-btn" id="inv-sort"><kbd>C</kbd><span id="inv-sort-l">Sort: Type</span></button>
+            <div class="inv-btns">
+              <button class="inv-btn" id="inv-split"><kbd>Z</kbd>Split</button>
+              <button class="inv-btn" id="inv-drop"><kbd>X</kbd>Drop</button>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="inv-bar">
         <span class="inv-hint">Drag to rearrange &middot; drag out to drop &middot; 1&ndash;5 move to slot</span>
-        <button class="inv-btn" id="inv-sort"><kbd>C</kbd><span id="inv-sort-l">Sort: Type</span></button>
-        <button class="inv-btn" id="inv-split"><kbd>Z</kbd>Split</button>
-        <button class="inv-btn" id="inv-drop"><kbd>X</kbd>Drop</button>
         <button class="inv-btn" id="inv-back"><kbd>ESC</kbd>Back</button>
       </div>`;
     this.card = $('#inv-card', this.el);
+    this.big = $('#inv-big', this.el);
     this.grids = { res: $('#inv-res', this.el), ammo: $('#inv-ammo', this.el), eq: $('#inv-eq', this.el) };
     const tileOf = (e) => { const t = e.target.closest && e.target.closest('.inv-tile'); return t && !t.classList.contains('empty') ? t : null; };
     this.el.addEventListener('mouseover', (e) => { if (this.grab) return; const t = tileOf(e); if (t) this.setFocus(t.dataset.k, true); });
@@ -287,7 +302,7 @@ export class InventoryUI {
 
   renderTiles(m) {
     const inv = m.inv;
-    let eq = this.tile('pick', { img: `<div class="pk">${ICON.pickaxeKey}</div>`, stars: 1, equipped: inv.sel === -1 && !m.buildMode });
+    let eq = this.tile('pick', { img: `<div class="pk">${ICON.pickaxeRed}</div>`, stars: 1, equipped: inv.sel === -1 && !m.buildMode });
     for (let i = 0; i < inv.slots.length; i++) {
       const s = inv.slots[i];
       if (!s) { eq += this.tile('slot:' + i, { empty: true, slot: i + 1 }); continue; }
@@ -312,5 +327,6 @@ export class InventoryUI {
     this.el.querySelectorAll('.inv-tile.focus').forEach((e) => e.classList.remove('focus'));
     if (t) t.classList.add('focus');
     this.card.innerHTML = cardHtml(describe(this.focus, m.inv));
+    if (t) { this.big.setAttribute('style', t.getAttribute('style') || ''); this.big.innerHTML = t.innerHTML; this.big.className = 'inv-big'; } else this.big.innerHTML = '';
   }
 }
