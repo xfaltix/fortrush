@@ -13,6 +13,7 @@ export const input = {
   enabled: false,
   canvas: null,
   everLocked: false,
+  padX: 0, padY: 0, padLX: 0, padLY: 0,
 };
 
 export function initInput(canvas) {

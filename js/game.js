@@ -1105,10 +1105,16 @@ export class Match {
       this.camYaw -= input.dx * sens;
       this.camPitch = clamp(this.camPitch - input.dy * sens * (settings.invertY ? -1 : 1), -1.35, 1.25);
     }
+    if ((input.padLX || input.padLY) && !this.mapOpen && !this.paused && !this.invOpen && !this.wheel && !this.over && !this.app.hitch) {
+      const adsF = this.aiming ? (this.curItem() && WEAPONS[this.curItem().type]?.scope ? 0.55 : 1) * settings.padAdsSens : 1;
+      const r = 3 * settings.padSens * adsF * dt;
+      this.camYaw -= input.padLX * r;
+      this.camPitch = clamp(this.camPitch - input.padLY * r * (settings.padInvertY ? -1 : 1), -1.35, 1.25);
+    }
     if (!l.alive) { if (this.emote) this.stopEmote(); return; }
     if (!this.emote) { l.yaw = this.camYaw; l.pitch = this.camPitch; }
-    const fwd = (K.has(KB.forward) ? 1 : 0) - (K.has(KB.back) ? 1 : 0);
-    const str = (K.has(KB.right) ? 1 : 0) - (K.has(KB.left) ? 1 : 0);
+    const fwd = clamp((K.has(KB.forward) ? 1 : 0) - (K.has(KB.back) ? 1 : 0) - input.padY, -1, 1);
+    const str = clamp((K.has(KB.right) ? 1 : 0) - (K.has(KB.left) ? 1 : 0) + input.padX, -1, 1);
     const sy = Math.sin(this.camYaw), cy = Math.cos(this.camYaw);
     let wx = -sy * fwd + cy * str, wz = -cy * fwd - sy * str;
     const wl = Math.hypot(wx, wz); if (wl > 1) { wx /= wl; wz /= wl; }

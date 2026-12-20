@@ -1,4 +1,6 @@
 // Persistent game settings (Fortnite-style categories). Falls back to memory if storage is blocked.
+import { padPreset, mergePad } from './padmap.js';
+
 export const KEY_DEFAULTS = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD',
   jump: 'Space', crouch: 'ShiftLeft', reload: 'KeyR', interact: 'KeyE',
@@ -47,13 +49,20 @@ export const DEFAULTS = {
   visualSfx: true,
   // controls
   keys: { ...KEY_DEFAULTS },
+  // controller
+  padSens: 1.0,
+  padAdsSens: 0.7,
+  padDead: 0.15,
+  padCursor: 1.0,
+  padInvertY: false,
+  pad: padPreset('oldschool'),
 };
 
 const LS = 'fortrush.settings.v1';
 function load() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { s = {}; }
-  return { ...DEFAULTS, ...s, keys: { ...KEY_DEFAULTS, ...(s.keys || {}) } };
+  return { ...DEFAULTS, ...s, keys: { ...KEY_DEFAULTS, ...(s.keys || {}) }, pad: mergePad(s.pad) };
 }
 export const settings = load();
 const listeners = new Set();
@@ -65,6 +74,7 @@ export function saveSettings() {
 export function setSetting(k, v) { settings[k] = v; saveSettings(); }
 export function resetSettings(group) {
   if (group === 'keys') settings.keys = { ...KEY_DEFAULTS };
+  else if (group === 'pad') settings.pad = padPreset('oldschool');
   else for (const k of group) settings[k] = DEFAULTS[k];
   saveSettings();
 }

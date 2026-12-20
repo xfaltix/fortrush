@@ -6,6 +6,7 @@ import './dialogskin.js';
 import './lockerskin.js';
 import './soundviz.js';
 import './mobile.js';
+import { initGamepad, padUpdate } from './gamepad.js';
 import * as THREE from 'three';
 import { makeTextures } from './textures.js';
 import { World } from './world.js';
@@ -253,6 +254,7 @@ async function boot() {
   app.hud = new HUD(app);
   app.settingsUI = new SettingsUI(app);
   initInput(canvas);
+  initGamepad();
   await step('Loading characters…', 82);
   await peopleP;
   await netP;
@@ -296,7 +298,7 @@ document.addEventListener('pointerlockchange', () => {
 
 function grabMouse(e) {
   const m = app.match;
-  if (!m || m.paused || m.over || m.result || m.invOpen || m.mapOpen || app.settingsUI?.open || input.locked || e.code === 'Escape' || e.target === canvas) return;
+  if (!e.isTrusted || !m || m.paused || m.over || m.result || m.invOpen || m.mapOpen || app.settingsUI?.open || input.locked || e.code === 'Escape' || e.target === canvas) return;
   tryLock();
 }
 window.addEventListener('keydown', grabMouse);
@@ -315,6 +317,7 @@ function loop(now) {
   const t = now / 1000;
   app.hitch = now - prev > 350; prev = now; // nach einem langen Ruckler aufgestaute Mausbewegung verwerfen
   try {
+    padUpdate(dt);
     if (app.match) {
       app.match.update(dt, t);
       updateWorld(dt, t);
