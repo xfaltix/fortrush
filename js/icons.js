@@ -22,5 +22,7 @@ export const ICON = {
   star: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="m12 2 3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8l-6.3 3.6 1.5-7.1L1.8 9.4 9 8.6z"/></svg>',
   bolt: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
   lock: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1zm2 0h6V7a3 3 0 0 0-6 0z"/></svg>',
+  pickaxeRed: '<svg viewBox="0 0 48 48"><path d="M7 43 34 15" stroke="#2a1214" stroke-width="5.5" stroke-linecap="round"/><path d="M7 43 34 15" stroke="#9aa0aa" stroke-width="2.6" stroke-linecap="round"/><path d="M17 6Q47 3 45 32Q38 15 17 6z" fill="#e0262c" stroke="#7a0f14" stroke-width="1.8" stroke-linejoin="round"/><path d="M22 8Q39 9 43 22" fill="none" stroke="#ff7a7a" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  trapTarget: '<svg viewBox="0 0 48 48"><circle cx="18" cy="24" r="12" fill="#fff"/><circle cx="18" cy="24" r="9" fill="#e8323c"/><circle cx="18" cy="24" r="5.5" fill="#fff"/><circle cx="18" cy="24" r="2.6" fill="#e8323c"/><path d="M36 14v20M31.500 19 36 14.500 40.500 19" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   pickaxeKey: '<svg viewBox="0 0 24 24"><path fill="#fff" d="M4 20 14 10l1.4 1.4-10 10zM10 4c4 0 8 2 10 6-3-2-6-2.6-8-2.4z"/></svg>',
 };
