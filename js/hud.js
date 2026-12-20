@@ -5,7 +5,7 @@ import { esc } from './game.js';
 import { input } from './input.js';
 import { settings, keyName, onSettings } from './settings.js';
 import { EMOTES } from './character.js';
-import { pic, WIN_BUCKS } from './pass.js';
+import { pic, picNow, WIN_BUCKS } from './pass.js';
 import { InventoryUI } from './inventory.js';
 import { DOWN } from './duo.js';
 import { openBoard } from './ranked.js';
@@ -131,13 +131,19 @@ export class HUD {
     $('#feed', this.el).innerHTML = '';
     $('#matchid', this.el).textContent = (m.seed >>> 0).toString(16) + 'a50dd74943a3e71d8d84fa3068'.slice(0, 18);
     $('#sq-name', this.el).textContent = m.local.name;
+    const me = $('#squad .tmrow.me', this.el); me.style.setProperty('--mc', teamColor(m.local)); $('#sq-av', this.el).innerHTML = this.skinPic(m.local);
     this.lastSlots = '';
     this.el.querySelectorAll('.rb-sum').forEach((e) => { e.innerHTML = ''; }); this._rb = true;
     $('#death', this.el).classList.remove('min');
     const T = m.duo ? m.local.mates : [];
-    $('#mates', this.el).innerHTML = T.map((M, i) => `<div class="mate tmrow" style="--mc:${teamColor(M)}"><div class="tm-av">${ICON.person}</div><div class="tm-col"><b>${esc(M.name)}</b><em></em><div class="sqbars"><div class="tm-line sh"><div class="tm-bar"><i></i></div><span class="tm-n">0</span></div><div class="tm-line hp"><div class="tm-bar"><i></i></div><span class="tm-n">0</span></div></div></div></div>`).join('');
+    $('#mates', this.el).innerHTML = T.map((M, i) => `<div class="mate tmrow" style="--mc:${teamColor(M)}"><div class="tm-av">${this.skinPic(M)}</div><div class="tm-col"><b>${esc(M.name)}</b><em></em><div class="sqbars"><div class="tm-line sh"><div class="tm-bar"><i></i></div><span class="tm-n">0</span></div><div class="tm-line hp"><div class="tm-bar"><i></i></div><span class="tm-n">0</span></div></div></div></div>`).join('');
     $('#matepins', this.el).innerHTML = T.map((M, i) => `<div class="matepin" style="--mc:${teamColor(M)}"><b>${esc(M.name)}</b><small></small><i></i></div>`).join('');
     $('#downed', this.el).classList.remove('on');
+  }
+  /** Skin-Brustbild eines Spielers fuer die Team-Anzeige (Fallback: Personen-Symbol) */
+  skinPic(e) {
+    let src = ''; try { src = picNow('b' + e.skin); } catch (err) { src = ''; }
+    return src ? `<img src="${src}" alt="">` : ICON.person;
   }
   /** Duo: Partner-Anzeige, Marker in der Welt und K.-o.-Bildschirm */
   updateDuo(m) {
@@ -477,8 +483,8 @@ const TEMPLATE = `
 <div id="hurt"></div>
 <div id="scope"><div class="ring"></div></div>
 <div id="matchid"></div>
-<div id="squad"><div class="tm-title">YOUR TEAM</div>
-  <div class="tmrow me" style="--mc:#3a8aff"><div class="tm-av">${ICON.person}</div><div class="tm-col"><b id="sq-name">Player</b>
+<div id="squad">
+  <div class="tmrow me" style="--mc:#00e5ff"><div class="tm-av" id="sq-av">${ICON.person}</div><div class="tm-col"><b id="sq-name">Player</b>
     <div class="sqbars"><div class="tm-line sh"><div class="tm-bar"><i id="sq-sh"></i></div><span class="tm-n" id="sq-shn">0</span></div><div class="tm-line hp"><div class="tm-bar"><i id="sq-hp"></i></div><span class="tm-n" id="sq-hpn">100</span></div></div></div></div>
   <div id="mates"></div></div>
 <div id="matepins"></div>
